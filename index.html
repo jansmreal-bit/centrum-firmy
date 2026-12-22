@@ -1947,6 +1947,30 @@ function buildAuditCSV(filter) {
   pushSection('SPRZEDAZ', ['ID', 'Data', 'Kanal', 'Produkt', 'Ilosc', 'Brutto (ks.)', 'Potracenia (an.)', 'COGS (an.)', 'Platnosc', 'NIP'],
     state.sales.filter(s => matchExportFilter(s.date, filter)).map(s => [s.saleCode||s.id, s.date, s.channel, s.product, s.qty, num(s.price), num(getSaleAnalytics(s).totalDeduction), num(s.cogs), s.payment, s.nip||''])
   );
+
+  const byProduct = {};
+  state.sales.filter(s => matchExportFilter(s.date, filter)).forEach(s => {
+    const key = (s.product || 'Inne').trim();
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0 };
+    const an = getSaleAnalytics(s);
+    byProduct[key].orders += 1;
+    byProduct[key].qty += Number(s.qty) || 0;
+    byProduct[key].gross += Number(s.price) || 0;
+    byProduct[key].ded += an.totalDeduction;
+    byProduct[key].cogs += Number(s.cogs) || 0;
+  });
+
+  pushSection('SPRZEDAZ WG PRODUKTU', ['Produkt', 'Transakcje', 'Ilosc', 'Brutto (ks.)', 'Potracenia (an.)', 'COGS (an.)', 'Zysk (an.)', 'Marza (an.)'],
+    Object.entries(byProduct)
+      .sort((a, b) => b[1].gross - a[1].gross)
+      .map(([name, v]) => {
+        const netRev = Math.max(0, v.gross - v.ded);
+        const profit = netRev - v.cogs;
+        const margin = netRev > 0 ? (profit / netRev) * 100 : 0;
+        return [name, v.orders, v.qty, num(v.gross), num(v.ded), num(v.cogs), num(profit), pct(margin)];
+      })
+  );
+
   pushSection('ZAKUPY PZ', ['Data', 'Dostawca', 'Produkt', 'Ilosc', 'Suma', 'Status'],
     state.pz.filter(p => matchExportFilter(p.date, filter)).map(p => [p.date, p.supplier||'', p.product, p.qty, num(p.total), p.status])
   );

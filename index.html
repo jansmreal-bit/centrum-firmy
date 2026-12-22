@@ -1,0 +1,2168 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Centrum Dowodzenia Firmy — E-commerce Arbitrage Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card: #151a24;
+    --card-2: #1c2331;
+    --border: #263043;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --purple: #a855f7;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    padding-bottom: 84px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(11, 14, 20, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+  }
+  .header-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .brand { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.3px; }
+  .brand span { color: var(--accent); }
+  .header-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+  .header-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  nav.tabs {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+    background: #10141d; border-top: 1px solid var(--border);
+    display: flex; overflow-x: auto; gap: 2px; padding: 6px;
+    scrollbar-width: none;
+  }
+  nav.tabs::-webkit-scrollbar { display: none; }
+  nav.tabs button {
+    flex: 0 0 auto; min-width: 68px; padding: 7px 8px;
+    background: transparent; border: none; color: var(--muted);
+    font-size: 0.68rem; border-radius: 10px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  nav.tabs button .ico { font-size: 1.15rem; }
+  nav.tabs button.active { background: var(--card-2); color: var(--accent); font-weight: 600; }
+
+  main { max-width: 980px; margin: 0 auto; padding: 14px; }
+  section.tab-panel { display: none; }
+  section.tab-panel.active { display: block; }
+
+  h2 { font-size: 1.15rem; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  h3 { font-size: 0.95rem; margin: 12px 0 8px; color: var(--muted); font-weight: 600; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (max-width: 640px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (min-width: 720px) {
+    .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  }
+
+  .kpi-box {
+    background: var(--card-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px;
+  }
+  .kpi-box.clickable {
+    cursor: pointer; transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .kpi-box.clickable:hover {
+    border-color: var(--accent); transform: translateY(-1px);
+  }
+  .kpi-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-val { font-size: 1.25rem; font-weight: 800; }
+  .kpi-val.lg { font-size: 1.55rem; }
+  .kpi-sub { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .warn { color: var(--amber); }
+  .info { color: var(--accent); }
+
+  input, select, textarea {
+    width: 100%; background: #0e131c; color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; font-size: 0.9rem; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  label.field { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 4px; }
+  label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; margin: 6px 0; }
+  label.check input { width: auto; }
+
+  .btn {
+    background: var(--accent); color: #06131f; border: none;
+    border-radius: 10px; padding: 8px 13px; font-weight: 700;
+    font-size: 0.84rem; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.92; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sm { padding: 5px 9px; font-size: 0.76rem; border-radius: 8px; }
+  .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-danger { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+  .btn-warn { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+  .btn-green { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+
+  .filter-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 9px 11px; margin-bottom: 12px;
+  }
+  .local-search-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 9px 11px; margin-bottom: 12px;
+  }
+  .search-input-wrap {
+    position: relative; flex: 1; min-width: 190px; display: flex; align-items: center;
+  }
+  .search-input-wrap input[type="text"] { padding-right: 34px; }
+  .clear-x-btn {
+    position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+    background: transparent; border: none; color: var(--muted);
+    font-size: 0.95rem; line-height: 1; cursor: pointer; padding: 3px 6px;
+    border-radius: 6px; display: none;
+  }
+  .clear-x-btn.visible { display: inline-flex; align-items: center; justify-content: center; }
+  .clear-x-btn:hover { color: var(--text); background: var(--card-2); }
+  .local-search-bar input[type="date"] { width: auto; max-width: 150px; }
+
+  .date-range-group {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    font-size: 0.75rem; color: var(--muted);
+  }
+  .date-range-group input[type="date"] {
+    width: auto; max-width: 136px; padding: 5px 7px; font-size: 0.76rem;
+  }
+  .pill-group { display: flex; gap: 4px; background: #0e131c; padding: 3px; border-radius: 10px; border: 1px solid var(--border); flex-wrap: wrap; }
+  .pill-group button {
+    background: transparent; color: var(--muted); border: none;
+    padding: 5px 9px; border-radius: 7px; font-size: 0.75rem; cursor: pointer;
+  }
+  .pill-group button.active { background: var(--accent); color: #06131f; font-weight: 700; }
+
+  .item-row {
+    background: var(--card-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 11px 12px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+  }
+  .item-main { flex: 1; min-width: 190px; }
+  .item-title { font-weight: 700; font-size: 0.94rem; }
+  .item-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+  .item-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    font-size: 0.7rem; font-weight: 700; border: 1px solid var(--border);
+    background: #0e131c; color: var(--muted); margin-left: 4px;
+  }
+  .badge-id {
+    background: rgba(56,189,248,0.1); color: #bae6fd; border-color: rgba(56,189,248,0.35);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    cursor: pointer;
+  }
+  .badge-green { background: rgba(34,197,94,0.15); color: #86efac; border-color: rgba(34,197,94,0.35); }
+  .badge-amber { background: rgba(245,158,11,0.15); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
+  .badge-red { background: rgba(239,68,68,0.15); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  .badge-blue { background: rgba(56,189,248,0.15); color: #7dd3fc; border-color: rgba(56,189,248,0.35); }
+
+  .summary-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px; margin-bottom: 12px;
+  }
+  .empty { text-align: center; color: var(--muted); font-size: 0.86rem; padding: 18px 8px; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.68);
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; width: 100%; max-width: 520px;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal h3 { margin-top: 0; color: var(--text); font-size: 1.05rem; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
+  .right { text-align: right; }
+
+  details.soft-details {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin: 8px 0 10px;
+    font-size: 0.8rem;
+  }
+  details.soft-details > summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--muted);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  details.soft-details > summary::-webkit-details-marker { display: none; }
+  .margin-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .margin-preview-cell {
+    background: #0e131c;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 9px;
+  }
+  .margin-preview-cell .lbl { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+  .margin-preview-cell .val { font-size: 0.94rem; font-weight: 800; margin-top: 1px; }
+
+  .close-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .close-box {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 0.78rem;
+  }
+  .close-box .lbl { color: var(--muted); font-size: 0.68rem; text-transform: uppercase; }
+  .close-box .num { font-size: 1.1rem; font-weight: 800; margin-top: 2px; }
+
+  /* Blur tła aplikacji, gdy użytkownik nie jest zalogowany do chmury */
+  body.auth-locked header,
+  body.auth-locked main,
+  body.auth-locked nav.tabs {
+    filter: blur(10px) brightness(0.45);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #cloudAuthModal.modal-backdrop {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background: rgba(5, 8, 14, 0.78);
+  }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div>
+      <div class="brand">✈️ Centrum <span>Dowodzenia Firmy</span></div>
+      <div class="header-meta" id="headerMeta">Miesiąc: —</div>
+    </div>
+    <div class="header-actions">
+      <span class="badge" id="syncBadge">☁️ Lokalnie</span>
+      <button class="btn btn-ghost btn-sm" onclick="syncCloudNow()" title="Synchronizuj z chmurą">🔄 Sync</button>
+      <button class="btn btn-ghost btn-sm" onclick="openCloudAuthModal()" title="Logowanie do chmury">🔐 Konto</button>
+      <button class="btn btn-ghost btn-sm" onclick="undo()" title="Cofnij ostatnią zmianę">↩️ Cofnij</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportJSON()">📦 JSON</button>
+      <button class="btn btn-ghost btn-sm" onclick="openCsvExportModal()">📄 CSV</button>
+      <button class="btn btn-warn btn-sm" onclick="openCloseMonthModal()" title="Pobierz CSV + JSON i wyczyść zamknięte pozycje z miesiąca">🧹 Zamknij mies.</button>
+      <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+        📂 Import
+        <input type="file" accept=".json" style="display:none" onchange="importJSON(event)">
+      </label>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 1. DASHBOARD -->
+  <section id="tab-dashboard" class="tab-panel active">
+    <h2>
+      📊 Start
+      <button class="btn btn-sm" onclick="switchTab('sales')">+ Sprzedaż</button>
+    </h2>
+    <div class="filter-bar" id="filter-dashboard"></div>
+
+    <h3>🧾 Księgowość (kwoty brutto, PZ, koszty stałe, zwroty — bez COGS i potrąceń)</h3>
+    <div class="grid-3" id="dashAccountingGrid" style="margin-bottom:12px;"></div>
+
+    <h3>🔬 Analiza (po potrąceniach wysyłka/OLX oraz COGS FIFO)</h3>
+    <div class="grid-3" id="dashAnalyticsGrid" style="margin-bottom:12px;"></div>
+
+    <div class="card" id="dashDailyRevenueCard">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <h3 style="margin:0; color:var(--text);">🧾 Podsumowanie przychodów — raport dobowy (kasa fiskalna)</h3>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <input type="date" id="dashReportDate" style="width:auto; max-width:160px; padding:5px 8px; font-size:0.8rem;" onchange="syncDateFilter('exact', this.value)">
+          <button class="btn btn-ghost btn-sm" onclick="copyDailyRevenueReport()">📋 Kopiuj</button>
+        </div>
+      </div>
+      <div id="dashDailyRevenueBody"></div>
+    </div>
+
+    <div class="card">
+      <h3>Do zrobienia — skrót podkategorii</h3>
+      <div class="grid-3" id="dashTodoGrid"></div>
+    </div>
+  </section>
+
+  <!-- 2. SPRZEDAŻ -->
+  <section id="tab-sales" class="tab-panel">
+    <h2>💰 Sprzedaż</h2>
+    <div class="filter-bar" id="filter-sales"></div>
+    <div class="local-search-bar">
+      <div class="search-input-wrap">
+        <input type="text" id="salesSearchQuery" placeholder="Szukaj: ID, produkt, kanał, NIP, notatka..." oninput="syncClearButtons(); renderAll()">
+        <button type="button" class="clear-x-btn" id="salesSearchClearX" title="Wyczyść" onclick="clearSalesSearchQuery()">×</button>
+      </div>
+      <input type="date" id="salesSearchDay" onchange="syncClearButtons(); renderAll()">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearSalesSearch()">× Wyczyść</button>
+    </div>
+
+    <div class="card">
+      <div class="grid-2">
+        <div><label class="field">Data sprzedaży</label><input type="date" id="sDate"></div>
+        <div><label class="field">Kanał (Allegro, OLX, FB...)</label><input type="text" id="sChannel" placeholder="np. OLX"></div>
+        <div>
+          <label class="field">Produkt z magazynu</label>
+          <input type="text" id="sStockFilter" list="sStockDatalist" placeholder="Wpisz nazwę lub SKU..." oninput="onStockFilterInput(this.value)">
+          <datalist id="sStockDatalist"></datalist>
+          <select id="sStockSelect" style="margin-top:6px" onchange="onSelectSaleStock(this.value)">
+            <option value="">— wpisz ręcznie poniżej —</option>
+          </select>
+        </div>
+        <div>
+          <label class="field">Partia</label>
+          <select id="sLotSelect" onchange="renderSaleLotHint()">
+            <option value="fifo">Automatyczna (najstarsza)</option>
+          </select>
+        </div>
+        <div><label class="field">Nazwa produktu / SKU</label><input type="text" id="sProduct" placeholder="np. Drabina" oninput="syncSaleSelectors()"></div>
+        <div><label class="field">Ilość (szt.)</label><input type="number" id="sQty" value="1" min="1" oninput="renderSaleLotHint()"></div>
+        <div><label class="field">Kwota sprzedaży brutto (zł)</label><input type="number" step="0.01" id="sPrice" placeholder="0.00" oninput="renderSaleCalcHint()"></div>
+        <div>
+          <label class="field">Metoda płatności</label>
+          <select id="sPayment">
+            <option value="gotówka">gotówka</option>
+            <option value="przelew">przelew / przedpłata</option>
+            <option value="pobranie">za pobraniem (COD)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field">Data zakupu (opcjonalnie)</label>
+          <input type="date" id="sPurchaseDate">
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label class="check">
+          <input type="checkbox" id="sHasShipping" onchange="onSaleShippingToggle()">
+          <b>Potrącenia: wysyłka / prowizja OLX</b> (odznacz przy odbiorze osobistym)
+        </label>
+      </div>
+
+      <div class="card" id="sAnalBox" style="background:var(--card-2); margin-top:6px; margin-bottom:10px; padding:11px; display:none;">
+        <div class="grid-2">
+          <div>
+            <label class="field">Rozliczenie do analizy</label>
+            <select id="sAnalMode" onchange="onSaleAnalModeChange()">
+              <option value="standard">Wysyłka zwykła — koszt wysyłki</option>
+              <option value="olx">Przesyłka OLX — kwota po prowizji</option>
+            </select>
+          </div>
+          <div id="sAnalShippingBox">
+            <label class="field">Koszt wysyłki (zł)</label>
+            <input type="number" step="0.01" id="sShippingCost" placeholder="0.00" oninput="renderSaleCalcHint()">
+          </div>
+          <div id="sAnalOlxBox" style="display:none;">
+            <label class="field">Kwota po prowizji OLX (zł)</label>
+            <input type="number" step="0.01" id="sNetAfterOlxFee" placeholder="0.00" oninput="renderSaleCalcHint()">
+          </div>
+        </div>
+        <div id="sCalcHint" style="font-size:0.75rem; color:var(--muted); margin-top:6px;"></div>
+      </div>
+
+      <details class="soft-details" id="sDetailsBox">
+        <summary>
+          <span>📈 Podgląd kosztu i marży</span>
+          <span id="sMarginSource" class="badge">auto</span>
+        </summary>
+        <div id="sLotHint" style="font-size:0.75rem; color:var(--muted); margin-top:6px;"></div>
+        <div class="margin-preview-grid" id="sMarginGrid"></div>
+      </details>
+
+      <div class="grid-2" style="margin-top:8px">
+        <div><label class="field">NIP (opcjonalnie)</label><input type="text" id="sNip" placeholder="np. 1234567890"></div>
+        <div><label class="field">Notatka</label><input type="text" id="sNote" placeholder="np. DS Allegro / nr zamówienia"></div>
+      </div>
+      <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:14px;">
+        <label class="check"><input type="checkbox" id="sReqFv"> Faktura</label>
+        <label class="check"><input type="checkbox" id="sDeductStock" checked onchange="renderSaleLotHint()"> Zdejmij z Magazynu</label>
+      </div>
+      <button class="btn" id="addSaleBtn" style="width:100%; justify-content:center; margin-top:8px;" onclick="addSale()">Dodaj sprzedaż</button>
+    </div>
+
+    <div class="summary-strip" id="salesSummaryStrip"></div>
+    <div id="salesList"></div>
+  </section>
+
+  <!-- 3. ZAKUPY / PZ -->
+  <section id="tab-pz" class="tab-panel">
+    <h2>🛒 Zakupy / PZ</h2>
+    <div class="filter-bar" id="filter-pz"></div>
+    <div class="local-search-bar">
+      <div class="search-input-wrap">
+        <input type="text" id="pzSearchQuery" placeholder="Szukaj zakupu PZ: produkt, dostawca..." oninput="syncClearButtons(); renderAll()">
+        <button type="button" class="clear-x-btn" id="pzSearchClearX" title="Wyczyść" onclick="clearPzSearchQuery()">×</button>
+      </div>
+      <input type="date" id="pzSearchDay" onchange="syncClearButtons(); renderAll()">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearPzSearch()">× Wyczyść</button>
+    </div>
+
+    <div class="card">
+      <div class="grid-2">
+        <div><label class="field">Data zakupu</label><input type="date" id="pDate"></div>
+        <div><label class="field">Dostawca / źródło</label><input type="text" id="pSupplier" placeholder="np. hurtownia"></div>
+        <div><label class="field">Produkt / SKU</label><input type="text" id="pProduct" placeholder="np. Drabina"></div>
+        <div><label class="field">Ilość (szt.)</label><input type="number" id="pQty" value="1" min="1"></div>
+        <div><label class="field">Koszt jedn. (zł)</label><input type="number" step="0.01" id="pUnitCost" placeholder="0.00"></div>
+      </div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="pAddStock"> Przyjmij na stan Magazynu od razu</label>
+      <button class="btn" style="width:100%; justify-content:center; margin-top:6px" onclick="addPZ()">Dodaj zakup / PZ</button>
+    </div>
+
+    <div id="pzList"></div>
+  </section>
+
+  <!-- 4. MAGAZYN -->
+  <section id="tab-stock" class="tab-panel">
+    <h2>
+      📦 Magazyn
+      <span class="badge badge-blue" id="stockCapitalBadge">Kapitał FIFO: 0,00 zł</span>
+    </h2>
+    <div class="local-search-bar">
+      <div class="search-input-wrap">
+        <input type="text" id="stockSearchQuery" placeholder="Szukaj w magazynie: nazwa produktu lub SKU..." oninput="syncClearButtons(); renderAll()">
+        <button type="button" class="clear-x-btn" id="stockSearchClearX" title="Wyczyść" onclick="clearStockSearch()">×</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="stockStaleFilterBtn" onclick="toggleStockStaleFilter()">⏳ &gt;14 dni bez sprzedaży</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearStockSearch()">× Wyczyść</button>
+    </div>
+
+    <div class="summary-strip" id="stockAgingStrip"></div>
+
+    <div class="card">
+      <div class="grid-2">
+        <div><label class="field">Nazwa produktu</label><input type="text" id="stName" placeholder="np. Drabina"></div>
+        <div><label class="field">SKU</label><input type="text" id="stSku" placeholder="opcjonalnie"></div>
+        <div><label class="field">Ilość (szt.)</label><input type="number" id="stQty" value="1" min="1"></div>
+        <div><label class="field">Koszt jedn. (zł)</label><input type="number" step="0.01" id="stCost" placeholder="250.00"></div>
+        <div><label class="field">Data zakupu partii (opcjonalnie)</label><input type="date" id="stPurchaseDate"></div>
+        <div><label class="field">Próg niskiego stanu (szt.)</label><input type="number" id="stLow" value="1" min="0"></div>
+      </div>
+      <button class="btn" style="width:100%; justify-content:center; margin-top:10px" onclick="addStockManual()">Dodaj / scal w Magazynie</button>
+    </div>
+
+    <div id="stockList"></div>
+  </section>
+
+  <!-- 5. ZWROTY -->
+  <section id="tab-returns" class="tab-panel">
+    <h2>↩️ Zwroty (Dostawca &amp; Klient)</h2>
+    <div class="filter-bar" id="filter-returns"></div>
+    <label class="check" style="margin:-4px 0 10px 4px">
+      <input type="checkbox" id="retShowCross" checked onchange="renderReturns()"> Pokaż otwarte/zaległe z innych mies.
+    </label>
+
+    <div class="card">
+      <h3>Zwrot klienta (rozliczenie kasowe)</h3>
+      <div class="grid-2" style="margin-bottom:8px">
+        <div>
+          <label class="field">ID sprzedaży (opcjonalnie)</label>
+          <input type="text" id="rSaleCodeInput" list="rSaleCodeDatalist" placeholder="np. SPR-20261222-K4M9" oninput="onReturnSaleCodeInput(this.value)">
+          <datalist id="rSaleCodeDatalist"></datalist>
+        </div>
+        <div>
+          <label class="field">Lub wybierz sprzedaż z listy</label>
+          <select id="rSaleLink" onchange="onSelectReturnSale(this.value)">
+            <option value="">— brak powiązania —</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div><label class="field">Data sprzedaży</label><input type="date" id="rSaleDate"></div>
+        <div><label class="field">Data zwrotu</label><input type="date" id="rDate"></div>
+        <div><label class="field">Produkt</label><input type="text" id="rProduct" placeholder="np. Drabina"></div>
+        <div><label class="field">Ilość (szt.)</label><input type="number" id="rQty" value="1" min="1"></div>
+        <div><label class="field">Kwota zwrotu (zł)</label><input type="number" step="0.01" id="rAmount" placeholder="0.00"></div>
+        <div><label class="field">Koszt przywracanej sztuki (0 = z Magazynu)</label><input type="number" step="0.01" id="rUnitCost" placeholder="0 = z Magazynu"></div>
+      </div>
+      <div style="margin-top:8px">
+        <label class="field">Powód</label>
+        <input type="text" id="rReason" placeholder="np. odstąpienie od umowy">
+      </div>
+      <div id="rSaleReturnHint" style="font-size:0.75rem; color:var(--muted); margin:6px 0 8px;">
+        💡 Najpierw <b>Wrócił na magazyn</b>, potem <b>Rozlicz</b> (księgowo liczy się w miesiącu rozliczenia).
+      </div>
+      <button class="btn" style="width:100%; justify-content:center; margin-top:4px" onclick="addClientReturn()">Dodaj zwrot klienta</button>
+    </div>
+
+    <div class="card">
+      <h3>Zwroty klientów</h3>
+      <div id="clientReturnsList"></div>
+    </div>
+
+    <div class="card">
+      <h3>Zwrot do dostawcy (2-etapowe rozliczenie)</h3>
+      <div style="margin-bottom:8px">
+        <label class="field">Wybierz produkt z Magazynu (opcjonalnie)</label>
+        <select id="raStockLink" onchange="onSelectAllegroStock(this.value)">
+          <option value="">— wpisz ręcznie —</option>
+        </select>
+      </div>
+      <div class="grid-2">
+        <div><label class="field">Data</label><input type="date" id="raDate"></div>
+        <div><label class="field">Produkt / opis / SKU</label><input type="text" id="raDesc" placeholder="np. Drabina uszkodzona"></div>
+        <div><label class="field">Ilość do zdjęcia (szt.)</label><input type="number" id="raQty" value="1" min="1"></div>
+        <div><label class="field">Kwota zwrotu (zł)</label><input type="number" step="0.01" id="raAmount" placeholder="0.00"></div>
+      </div>
+      <button class="btn btn-ghost" style="width:100%; justify-content:center; margin-top:10px" onclick="addAllegroReturn()">Dodaj zwrot do dostawcy</button>
+    </div>
+
+    <div class="card">
+      <h3>Zwroty do dostawcy</h3>
+      <div id="allegroReturnsList"></div>
+    </div>
+  </section>
+
+  <!-- 6. KOSZTY -->
+  <section id="tab-costs" class="tab-panel">
+    <h2>💸 Koszty stałe / operacyjne</h2>
+    <div class="filter-bar" id="filter-costs"></div>
+
+    <div class="card">
+      <div class="grid-2">
+        <div><label class="field">Data</label><input type="date" id="cDate"></div>
+        <div><label class="field">Kategoria</label><input type="text" id="cCat" placeholder="np. Pakowanie, Prowizje, Reklama"></div>
+        <div><label class="field">Kwota (zł)</label><input type="number" step="0.01" id="cAmount" placeholder="0.00"></div>
+        <div><label class="field">Opis</label><input type="text" id="cDesc" placeholder="opcjonalnie"></div>
+      </div>
+      <button class="btn" style="width:100%; justify-content:center; margin-top:10px" onclick="addCost()">Dodaj koszt</button>
+    </div>
+
+    <div id="costsList"></div>
+  </section>
+
+  <!-- 7. FAKTURY -->
+  <section id="tab-invoices" class="tab-panel">
+    <h2>
+      🧾 Faktury (kolejka FV)
+      <span style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-ghost btn-sm" onclick="copyInvoicesForAccountant()">📋 Kopiuj FV</button>
+        <button class="btn btn-danger btn-sm" onclick="clearSentInvoices()">🗑️ Usuń wysłane</button>
+      </span>
+    </h2>
+    <div class="filter-bar" id="filter-invoices"></div>
+    <div id="invoicesList"></div>
+  </section>
+
+  <!-- 8. COD / POBRANIA -->
+  <section id="tab-cod" class="tab-panel">
+    <h2>🚚 COD / Pobrania (wyłącznie z FV)</h2>
+    <div class="filter-bar" id="filter-cod"></div>
+    <div id="codList"></div>
+  </section>
+
+  <!-- 9. PODSUMOWANIE -->
+  <section id="tab-summary" class="tab-panel">
+    <h2>📈 Podsumowanie finansowe</h2>
+    <div class="filter-bar" id="filter-summary"></div>
+
+    <h3>🧾 Księgowość (kwoty brutto, PZ, koszty stałe, zwroty — bez COGS i potrąceń)</h3>
+    <div class="summary-strip" id="sumAccountingStrip"></div>
+
+    <h3>🔬 Analiza (po potrąceniach wysyłka/OLX oraz COGS FIFO)</h3>
+    <div class="summary-strip" id="sumAnalyticsStrip"></div>
+
+    <div class="card">
+      <h3>Rozbicie po kanałach (Księgowość brutto vs Analiza po potrąceniach)</h3>
+      <div id="sumChannels"></div>
+    </div>
+    <div class="card">
+      <h3>Wskaźniki operacyjne i magazynowe</h3>
+      <div class="grid-2" id="sumDetails"></div>
+    </div>
+  </section>
+
+  <!-- 10. ZAMÓWIENIA -->
+  <section id="tab-notes" class="tab-panel">
+    <h2>
+      🛍️ Zamówienia
+      <button class="btn btn-danger btn-sm" onclick="clearSentOrders()">🗑️ Usuń wysłane</button>
+    </h2>
+    <div class="filter-bar" id="filter-notes"></div>
+    <div class="local-search-bar">
+      <div class="pill-group" id="ordersStatusPills">
+        <button class="active" data-ostatus="all" onclick="setOrderFilter('status','all')">Wszystkie</button>
+        <button data-ostatus="new" onclick="setOrderFilter('status','new')">Nowe</button>
+        <button data-ostatus="sent" onclick="setOrderFilter('status','sent')">Wysłane</button>
+      </div>
+      <div class="pill-group" id="ordersShipPills">
+        <button class="active" data-oship="all" onclick="setOrderFilter('ship','all')">Każda wysyłka</button>
+        <button data-oship="dated" onclick="setOrderFilter('ship','dated')">Z datą</button>
+        <button data-oship="asap" onclick="setOrderFilter('ship','asap')">Jak najszybciej</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div>
+          <label class="field">Typ zamówienia</label>
+          <select id="orderType" onchange="onOrderTypeChange()">
+            <option value="pickup">Odbiór osobisty</option>
+            <option value="shipping">Wysyłka</option>
+            <option value="dropshipping">Dropshipping</option>
+          </select>
+        </div>
+        <div>
+          <label class="field">Produkt / SKU</label>
+          <input type="text" id="orderProduct" placeholder="np. Drabina aluminiowa 3m">
+        </div>
+      </div>
+
+      <div id="orderPickupFields" class="grid-2">
+        <div>
+          <label class="field">Sposób kontaktu *</label>
+          <input type="text" id="orderContact" placeholder="np. telefon 600..., Messenger">
+        </div>
+        <div>
+          <label class="field">Kiedy przyjedzie *</label>
+          <input type="text" id="orderPickupWhen" placeholder="np. jutro po 17:00">
+        </div>
+      </div>
+
+      <div id="orderShippingFields" style="display:none;">
+        <div class="grid-2">
+          <div><label class="field">Imię i nazwisko *</label><input type="text" id="orderFullName"></div>
+          <div><label class="field">Nr telefonu *</label><input type="tel" id="orderPhone"></div>
+          <div><label class="field">Ulica i nr *</label><input type="text" id="orderStreet"></div>
+          <div class="grid-2" style="gap:8px;">
+            <div><label class="field">Kod pocztowy *</label><input type="text" id="orderZip" placeholder="00-000"></div>
+            <div><label class="field">Miasto *</label><input type="text" id="orderCity"></div>
+          </div>
+          <div><label class="field">Cena (zł) *</label><input type="number" step="0.01" min="0.01" id="orderPrice"></div>
+          <div><label class="field">E-mail</label><input type="email" id="orderEmail"></div>
+          <div><label class="field">Data wysyłki</label><input type="date" id="orderShipDate"></div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label class="field">Notatka / tracking</label>
+        <textarea id="noteInput" rows="3"></textarea>
+      </div>
+      <button class="btn" style="margin-top:8px" onclick="addNote()">Zapisz zamówienie</button>
+    </div>
+    <div id="notesList"></div>
+  </section>
+
+  <!-- 11. SPRAWY -->
+  <section id="tab-issues" class="tab-panel">
+    <h2>⚠️ Sprawy do pilnowania</h2>
+    <div class="filter-bar" id="filter-issues"></div>
+    <div class="card">
+      <div class="grid-2">
+        <div><label class="field">Sprawa / problem</label><input type="text" id="iTitle"></div>
+        <div><label class="field">Priorytet</label><select id="iPrio"><option value="normal">Normalny</option><option value="high">Pilny</option></select></div>
+      </div>
+      <button class="btn" style="margin-top:8px" onclick="addIssue()">Dodaj sprawę</button>
+    </div>
+    <div id="issuesList"></div>
+  </section>
+
+  <!-- 12. POMOC -->
+  <section id="tab-help" class="tab-panel">
+    <h2>❓ Pomoc — instrukcja obsługi</h2>
+    <div class="card">
+      <h3>1. Księgowość vs Analiza</h3>
+      <p style="font-size:0.86rem; color:var(--muted);">
+        Księgowość obejmuje kwoty brutto sprzedaży (minus rozliczone zwroty), PZ, koszty stałe oraz rozliczone zwroty do dostawcy.
+        Analiza uwzględnia dodatkowo potrącenia (wysyłka / prowizja OLX) oraz COGS.
+      </p>
+    </div>
+    <div class="card">
+      <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
+      <p style="font-size:0.86rem; color:var(--muted);">
+        Przycisk <b>CSV</b> pozwala pobrać raport dla miesiąca, zakresu <b>Od–Do</b>, konkretnego dnia lub wszystkich danych.
+        Przed zamknięciem miesiąca pobierany jest CSV i JSON, a zamknięte pozycje z miesiąca są usuwane z listy.
+      </p>
+      <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" id="bottomNav">
+  <button data-tab="dashboard" class="active"><span class="ico">📊</span>Start</button>
+  <button data-tab="pz"><span class="ico">🛒</span>Zakupy</button>
+  <button data-tab="sales"><span class="ico">💰</span>Sprzedaż</button>
+  <button data-tab="stock"><span class="ico">📦</span>Magazyn</button>
+  <button data-tab="returns"><span class="ico">↩️</span>Zwroty</button>
+  <button data-tab="costs"><span class="ico">💸</span>Koszty</button>
+  <button data-tab="invoices"><span class="ico">🧾</span>Faktury</button>
+  <button data-tab="cod"><span class="ico">🚚</span>COD</button>
+  <button data-tab="summary"><span class="ico">📈</span>Suma</button>
+  <button data-tab="notes"><span class="ico">🛍️</span>Zamówienia</button>
+  <button data-tab="issues"><span class="ico">⚠️</span>Sprawy</button>
+  <button data-tab="help"><span class="ico">❓</span>Pomoc</button>
+</nav>
+
+<!-- CSV Export Modal -->
+<div class="modal-backdrop" id="csvModal">
+  <div class="modal">
+    <h3>📄 Eksport CSV — wybór zakresu</h3>
+    <div style="margin-top:10px;">
+      <label class="field">Zakres eksportu</label>
+      <select id="csvScope" onchange="onCsvScopeChange()">
+        <option value="month">Bieżący miesiąc</option>
+        <option value="range">Zakres dat (Od–Do)</option>
+        <option value="day">Konkretny dzień</option>
+        <option value="all">Wszystkie dane</option>
+      </select>
+    </div>
+    <div id="csvMonthWrap" style="margin-top:10px;">
+      <label class="field">Miesiąc</label>
+      <input type="month" id="csvMonthInput">
+    </div>
+    <div id="csvRangeWrap" class="grid-2" style="margin-top:10px; display:none;">
+      <div><label class="field">Od</label><input type="date" id="csvFromInput"></div>
+      <div><label class="field">Do</label><input type="date" id="csvToInput"></div>
+    </div>
+    <div id="csvDayWrap" style="margin-top:10px; display:none;">
+      <label class="field">Dzień</label>
+      <input type="date" id="csvDayInput">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeCsvModal()">Anuluj</button>
+      <button class="btn" onclick="confirmExportCSV()">⬇️ Pobierz CSV</button>
+    </div>
+  </div>
+</div>
+
+<!-- Close Month Modal -->
+<div class="modal-backdrop" id="closeMonthModal">
+  <div class="modal">
+    <h3 id="closeMonthTitle">Zamknięcie miesiąca</h3>
+    <div id="closeMonthBody" style="font-size:0.86rem; color:var(--muted); margin-top:8px;"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeCloseMonthModal()">Anuluj</button>
+      <button class="btn btn-warn" onclick="confirmCloseMonth()">⬇️ CSV + JSON i wyczyść zamknięte</button>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Edit Modal -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <h3 id="editModalTitle">Szybka edycja</h3>
+    <div id="editModalBody" style="margin-top:10px;"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeEditModal()">Anuluj</button>
+      <button class="btn btn-green" id="editModalSaveBtn">💾 Zapisz zmiany</button>
+    </div>
+  </div>
+</div>
+
+<!-- Cloud Auth Modal -->
+<div class="modal-backdrop" id="cloudAuthModal">
+  <div class="modal">
+    <h3>🔐 Konto chmury (Supabase)</h3>
+    <p id="cloudAuthStatus" style="font-size:0.84rem; color:var(--muted); margin-top:6px;">Nie zalogowano.</p>
+    <div style="margin-top:10px;">
+      <label class="field">E-mail</label>
+      <input type="email" id="cloudEmail" placeholder="twoj@email.pl">
+    </div>
+    <div style="margin-top:8px;">
+      <label class="field">Hasło</label>
+      <input type="password" id="cloudPassword" placeholder="Hasło do konta">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeCloudAuthModal()">Zamknij</button>
+      <button class="btn btn-danger" id="cloudLogoutBtn" style="display:none;" onclick="logoutCloud()">Wyloguj</button>
+      <button class="btn" onclick="submitCloudLogin()">Zaloguj i Sync</button>
+    </div>
+  </div>
+</div>
+
+<!-- Message Modal -->
+<div class="modal-backdrop" id="msgModal">
+  <div class="modal">
+    <h3 id="msgModalTitle">Informacja</h3>
+    <p id="msgModalBody" style="font-size:0.86rem; color:var(--muted); margin-top:8px; white-space:pre-line;"></p>
+    <div id="msgModalCustom" style="margin-top:10px;"></div>
+    <div class="modal-actions" id="msgModalActions"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'flipmanager_v3_data';
+const UNDO_KEY = 'flipmanager_v3_undo';
+
+function showMsg(msg, title = 'Informacja') {
+  document.getElementById('msgModalTitle').textContent = title;
+  document.getElementById('msgModalBody').textContent = msg;
+  document.getElementById('msgModalCustom').innerHTML = '';
+  document.getElementById('msgModalActions').innerHTML = '<button class="btn" onclick="closeMsgModal()">OK</button>';
+  document.getElementById('msgModal').classList.add('open');
+}
+function showConfirm(msg, onConfirm, title = 'Potwierdzenie') {
+  document.getElementById('msgModalTitle').textContent = title;
+  document.getElementById('msgModalBody').textContent = msg;
+  document.getElementById('msgModalCustom').innerHTML = '';
+  const actions = document.getElementById('msgModalActions');
+  actions.innerHTML = '';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost'; cancelBtn.textContent = 'Anuluj'; cancelBtn.onclick = closeMsgModal;
+  const okBtn = document.createElement('button');
+  okBtn.className = 'btn btn-danger'; okBtn.textContent = 'Potwierdź'; okBtn.onclick = () => { closeMsgModal(); onConfirm(); };
+  actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+  document.getElementById('msgModal').classList.add('open');
+}
+function showNumberPrompt(msg, defaultVal, onSubmit, title = 'Zmiana wartości') {
+  document.getElementById('msgModalTitle').textContent = title;
+  document.getElementById('msgModalBody').textContent = msg;
+  document.getElementById('msgModalCustom').innerHTML = `<input type="number" id="modalNumInput" min="0" step="1" value="${Number(defaultVal) || 0}">`;
+  const actions = document.getElementById('msgModalActions');
+  actions.innerHTML = '';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost'; cancelBtn.textContent = 'Anuluj'; cancelBtn.onclick = closeMsgModal;
+  const okBtn = document.createElement('button');
+  okBtn.className = 'btn'; okBtn.textContent = 'Zapisz';
+  okBtn.onclick = () => {
+    const val = Math.max(0, Math.floor(Number(document.getElementById('modalNumInput')?.value)));
+    closeMsgModal(); if (!Number.isNaN(val)) onSubmit(val);
+  };
+  actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+  document.getElementById('msgModal').classList.add('open');
+}
+function showTextPrompt(msg, defaultVal, onSubmit, title = 'Zmiana nazwy') {
+  document.getElementById('msgModalTitle').textContent = title;
+  document.getElementById('msgModalBody').textContent = msg;
+  document.getElementById('msgModalCustom').innerHTML = `<input type="text" id="modalTextInput" value="${esc(defaultVal || '')}">`;
+  const actions = document.getElementById('msgModalActions');
+  actions.innerHTML = '';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost'; cancelBtn.textContent = 'Anuluj'; cancelBtn.onclick = closeMsgModal;
+  const okBtn = document.createElement('button');
+  okBtn.className = 'btn'; okBtn.textContent = 'Zapisz';
+  okBtn.onclick = () => {
+    const val = (document.getElementById('modalTextInput')?.value || '').trim();
+    closeMsgModal(); if (val) onSubmit(val);
+  };
+  actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+  document.getElementById('msgModal').classList.add('open');
+}
+function closeMsgModal() { document.getElementById('msgModalCustom').innerHTML = ''; document.getElementById('msgModal').classList.remove('open'); }
+function closeEditModal() { document.getElementById('editModal').classList.remove('open'); }
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function currentMonthISO() { return todayISO().slice(0, 7); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function generateSaleCode(dateStr, existingCodes = new Set()) {
+  const compactDate = String(dateStr || todayISO()).replace(/[^0-9]/g, '').slice(0, 8) || todayISO().replace(/-/g, '');
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '', guard = 0;
+  do {
+    let suffix = '';
+    for (let i = 0; i < 4; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+    code = `SPR-${compactDate}-${suffix}`;
+    guard++;
+  } while (existingCodes.has(code) && guard < 100);
+  existingCodes.add(code);
+  return code;
+}
+function ensureSaleCodes(salesList) {
+  const used = new Set();
+  (salesList || []).forEach(s => { if (s.saleCode) used.add(String(s.saleCode).trim().toUpperCase()); });
+  (salesList || []).forEach(s => {
+    s.saleCode = s.saleCode ? String(s.saleCode).trim().toUpperCase() : generateSaleCode(s.date, used);
+  });
+}
+function findSaleByCodeOrId(codeOrId) {
+  const q = String(codeOrId || '').trim().toUpperCase().replace(/^#/, '');
+  if (!q) return null;
+  return state.sales.find(s => String(s.saleCode || '').trim().toUpperCase() === q || String(s.id || '').trim().toUpperCase() === q) || null;
+}
+function getSaleReturnSummary(sale) {
+  if (!sale) return { count: 0, returnedQty: 0, returnedAmount: 0, remainingQty: 0, remainingAmount: 0, isFull: false, isPartial: false };
+  const code = String(sale.saleCode || '').trim().toUpperCase();
+  const linked = (state.returns || []).filter(r => (sale.id && r.saleId === sale.id) || (code && String(r.saleCode || '').trim().toUpperCase() === code));
+  const returnedQty = linked.reduce((a, r) => a + (Number(r.qty) || 0), 0);
+  const returnedAmount = linked.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const saleQty = Number(sale.qty) || 0, salePrice = Number(sale.price) || 0;
+  const remainingQty = Math.max(0, saleQty - returnedQty);
+  const remainingAmount = Math.max(0, salePrice - returnedAmount);
+  const isFull = (saleQty > 0 && returnedQty >= saleQty) || (salePrice > 0 && returnedAmount >= salePrice - 0.005);
+  return { count: linked.length, returnedQty, returnedAmount, remainingQty, remainingAmount, isFull, isPartial: !isFull && (returnedQty > 0 || returnedAmount > 0) };
+}
+function copySaleCode(code) {
+  if (!code) return;
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => showMsg(`Skopiowano ID sprzedaży: ${code}`)).catch(() => showMsg(code, 'ID sprzedaży'));
+  else showMsg(code, 'ID sprzedaży');
+}
+function fmt(n) { return (Number(n) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'; }
+function fmtPct(n) { return (Number(n) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+
+function defaultState() {
+  return {
+    sales: [], pz: [], stock: [], returns: [], allegroReturns: [], costs: [], notes: [], issues: [],
+    ui: {
+      month: currentMonthISO(), dateFrom: '', dateTo: '', dateExact: '',
+      orderStatusFilter: 'all', orderShipFilter: 'all', stockOnlyStale14d: false,
+      modes: { sales: 'month', pz: 'month', returns: 'month', costs: 'month', invoices: 'month', cod: 'all', notes: 'all', issues: 'all' }
+    }
+  };
+}
+function normalizeStockLots(stockList) {
+  (stockList || []).forEach(item => {
+    const merged = [];
+    (item.lots || []).forEach(lot => {
+      const qty = Number(lot.qty) || 0, unitCost = Number(lot.unitCost) || 0, purchaseDate = lot.purchaseDate || '';
+      if (qty <= 0) return;
+      const ex = merged.find(m => Math.abs((Number(m.unitCost) || 0) - unitCost) < 0.005 && (m.purchaseDate || '') === purchaseDate);
+      if (ex) ex.qty += qty;
+      else merged.push({ qty, unitCost, purchaseDate });
+    });
+    item.lots = merged;
+    if (merged.length) item.lastUnitCost = merged[merged.length - 1].unitCost;
+  });
+}
+
+let state = loadState();
+let closeMonthTarget = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw), def = defaultState();
+    const merged = { ...def, ...parsed, ui: { ...def.ui, ...(parsed.ui || {}), modes: { ...def.ui.modes, ...(parsed.ui?.modes || {}) } } };
+    normalizeStockLots(merged.stock); ensureSaleCodes(merged.sales);
+    return merged;
+  } catch { return defaultState(); }
+}
+function pushUndo() {
+  try {
+    const stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]');
+    stack.push(JSON.stringify(state));
+    if (stack.length > 8) stack.shift();
+    localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
+  } catch {}
+}
+function saveState() {
+  ensureSaleCodes(state.sales);
+  state._updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  scheduleCloudPush();
+}
+function undo() {
+  try {
+    const stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]');
+    if (!stack.length) return showMsg('Brak operacji do cofnięcia.');
+    state = JSON.parse(stack.pop());
+    normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
+    localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
+    saveState(); renderAll();
+  } catch { showMsg('Nie udało się cofnąć zmiany.'); }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('#bottomNav button').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab)?.classList.add('active');
+  document.querySelector(`#bottomNav button[data-tab="${tab}"]`)?.classList.add('active');
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.querySelectorAll('#bottomNav button').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+function syncMonth(val) { if (!val) return; state.ui.month = val; saveState(); renderAll(); }
+function syncDateFilter(kind, val) {
+  if (kind === 'exact') { state.ui.dateExact = val || ''; if (val) { state.ui.dateFrom = ''; state.ui.dateTo = ''; } }
+  else if (kind === 'from') { state.ui.dateFrom = val || ''; if (val) { state.ui.dateExact = ''; } }
+  else if (kind === 'to') { state.ui.dateTo = val || ''; if (val) { state.ui.dateExact = ''; } }
+  saveState(); renderAll();
+}
+function clearDateFilter() { state.ui.dateFrom = ''; state.ui.dateTo = ''; state.ui.dateExact = ''; saveState(); renderAll(); }
+function hasActiveDateFilter() { return !!(state.ui.dateExact || state.ui.dateFrom || state.ui.dateTo); }
+function matchDateFilter(dateStr) {
+  const d = String(dateStr || '').slice(0, 10);
+  if (!hasActiveDateFilter()) return true;
+  if (!d) return false;
+  if (state.ui.dateExact) return d === state.ui.dateExact;
+  if (state.ui.dateFrom && d < state.ui.dateFrom) return false;
+  if (state.ui.dateTo && d > state.ui.dateTo) return false;
+  return true;
+}
+function setMode(section, mode) { state.ui.modes[section] = mode === 'all' ? 'all' : 'month'; saveState(); renderAll(); }
+function setOrderFilter(kind, val) {
+  if (kind === 'status') state.ui.orderStatusFilter = val;
+  if (kind === 'ship') state.ui.orderShipFilter = val;
+  saveState(); renderAll();
+}
+
+function syncClearButtons() {
+  const sq = document.getElementById('salesSearchQuery')?.value || '';
+  document.getElementById('salesSearchClearX')?.classList.toggle('visible', !!sq);
+  const pq = document.getElementById('pzSearchQuery')?.value || '';
+  document.getElementById('pzSearchClearX')?.classList.toggle('visible', !!pq);
+  const stq = document.getElementById('stockSearchQuery')?.value || '';
+  document.getElementById('stockSearchClearX')?.classList.toggle('visible', !!stq);
+}
+function clearSalesSearchQuery() { document.getElementById('salesSearchQuery').value = ''; syncClearButtons(); renderAll(); }
+function clearSalesSearch() { document.getElementById('salesSearchQuery').value = ''; document.getElementById('salesSearchDay').value = ''; syncClearButtons(); renderAll(); }
+function clearPzSearchQuery() { document.getElementById('pzSearchQuery').value = ''; syncClearButtons(); renderAll(); }
+function clearPzSearch() { document.getElementById('pzSearchQuery').value = ''; document.getElementById('pzSearchDay').value = ''; syncClearButtons(); renderAll(); }
+function clearStockSearch() { document.getElementById('stockSearchQuery').value = ''; state.ui.stockOnlyStale14d = false; saveState(); syncClearButtons(); renderAll(); }
+
+function daysElapsedSince(dateStr) {
+  if (!dateStr) return 0;
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-').map(Number);
+  if (!y) return 0;
+  const start = new Date(y, m - 1, d), now = new Date();
+  return Math.max(0, Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - start) / 86400000));
+}
+function getLastSaleDateForStockItem(item) {
+  const keys = [item.name, item.sku].map(v => String(v || '').trim().toLowerCase()).filter(Boolean);
+  let latest = '';
+  for (const s of (state.sales || [])) {
+    if (keys.includes(String(s.product || '').trim().toLowerCase())) {
+      const d = String(s.date || '').slice(0, 10);
+      if (d > latest) latest = d;
+    }
+  }
+  return latest;
+}
+function getStockAgingInfo(item) {
+  const qty = getStockQty(item), lastSale = getLastSaleDateForStockItem(item);
+  const daysSinceSale = lastSale ? daysElapsedSince(lastSale) : null;
+  const isStale14 = qty > 0 && (daysSinceSale === null || daysSinceSale > 14);
+  const datedLots = (item.lots || []).map(l => l.purchaseDate).filter(Boolean).sort();
+  return { qty, lastSale, daysSinceSale, isStale14, oldestLotAge: datedLots.length ? daysElapsedSince(datedLots[0]) : null };
+}
+function toggleStockStaleFilter() { state.ui.stockOnlyStale14d = !state.ui.stockOnlyStale14d; saveState(); renderAll(); }
+
+function getSaleAnalytics(sale) {
+  const gross = Number(sale.price) || 0;
+  if (!sale.hasShipping) return { mode: 'pickup', netRevenue: gross, shippingCost: 0, fee: 0, totalDeduction: 0 };
+  const mode = sale.analyticsMode || 'standard';
+  if (mode === 'olx') {
+    const rawNet = sale.netAfterOlxFee;
+    const netRevenue = (rawNet !== undefined && rawNet !== null && rawNet !== '') ? Math.max(0, Number(rawNet) || 0) : gross;
+    const fee = Math.max(0, gross - netRevenue);
+    return { mode: 'olx', netRevenue, shippingCost: 0, fee, totalDeduction: fee };
+  }
+  const shippingCost = Math.max(0, Number(sale.shippingCost) || 0);
+  return { mode: 'standard', netRevenue: Math.max(0, gross - shippingCost), shippingCost, fee: 0, totalDeduction: shippingCost };
+}
+function onSaleShippingToggle() {
+  const checked = !!document.getElementById('sHasShipping')?.checked;
+  document.getElementById('sAnalBox').style.display = checked ? 'block' : 'none';
+  if (!checked) { document.getElementById('sShippingCost').value = ''; document.getElementById('sNetAfterOlxFee').value = ''; }
+  onSaleAnalModeChange();
+}
+function onSaleAnalModeChange() {
+  if (!document.getElementById('sHasShipping')?.checked) return;
+  const mode = document.getElementById('sAnalMode').value;
+  document.getElementById('sAnalShippingBox').style.display = mode === 'standard' ? 'block' : 'none';
+  document.getElementById('sAnalOlxBox').style.display = mode === 'olx' ? 'block' : 'none';
+  renderSaleCalcHint();
+}
+function renderSaleCalcHint() {
+  const el = document.getElementById('sCalcHint');
+  if (!el) return;
+  if (!document.getElementById('sHasShipping')?.checked) { el.textContent = ''; renderSaleMarginPreview(); return; }
+  const gross = Number(document.getElementById('sPrice')?.value) || 0;
+  const mode = document.getElementById('sAnalMode')?.value || 'standard';
+  if (mode === 'olx') {
+    const rawAfter = document.getElementById('sNetAfterOlxFee')?.value;
+    const afterVal = (rawAfter !== '' && rawAfter !== undefined) ? Math.max(0, Number(rawAfter) || 0) : gross;
+    const fee = Math.max(0, gross - afterVal);
+    el.innerHTML = `Brutto: <b>${fmt(gross)}</b> • Po OLX: <b>${fmt(afterVal)}</b> (prowizja: ${fmt(fee)}, ${gross > 0 ? ((fee/gross)*100).toFixed(1) : '0.0'}%)`;
+  } else {
+    const ship = Math.max(0, Number(document.getElementById('sShippingCost')?.value) || 0);
+    el.innerHTML = `Brutto: <b>${fmt(gross)}</b> • Po wysyłce: <b>${fmt(Math.max(0, gross - ship))}</b> (wysyłka: ${fmt(ship)})`;
+  }
+  renderSaleMarginPreview();
+}
+function estimateSaleCost(productName, qty, stockId, lotVal) {
+  const safeQty = Math.max(1, Number(qty) || 1);
+  const item = (stockId ? state.stock.find(s => s.id === stockId) : null) || findStockItem(productName);
+  if (!item) return { totalCost: 0, unitCost: 0, source: 'brak' };
+  if (lotVal && lotVal.startsWith('lot:')) {
+    const [, sid, idxStr] = lotVal.split(':');
+    const lot = state.stock.find(s => s.id === sid)?.lots?.[Number(idxStr)];
+    if (lot) { const u = Number(lot.unitCost) || 0; return { totalCost: u * safeQty, unitCost: u, source: 'partia' }; }
+  }
+  let rem = safeQty, cost = 0, units = 0;
+  for (const lot of (item.lots || [])) {
+    if (rem <= 0) break;
+    const take = Math.min(rem, Number(lot.qty) || 0);
+    cost += take * (Number(lot.unitCost) || 0); units += take; rem -= take;
+  }
+  if (units > 0 && rem === 0) return { totalCost: cost, unitCost: cost / safeQty, source: 'auto' };
+  const fb = Number(item.lastUnitCost) || (units > 0 ? cost / units : 0);
+  if (fb > 0) return { totalCost: cost + rem * fb, unitCost: (cost + rem * fb) / safeQty, source: 'szac.' };
+  return { totalCost: 0, unitCost: 0, source: 'brak' };
+}
+function renderSaleMarginPreview() {
+  const grid = document.getElementById('sMarginGrid'), badge = document.getElementById('sMarginSource');
+  if (!grid || !badge) return;
+  const product = document.getElementById('sProduct')?.value.trim() || '';
+  const stockId = document.getElementById('sStockSelect')?.value || '';
+  const lotVal = document.getElementById('sLotSelect')?.value || 'fifo';
+  const qty = Math.max(1, Number(document.getElementById('sQty')?.value) || 1);
+  const gross = Math.max(0, Number(document.getElementById('sPrice')?.value) || 0);
+  const hasShipping = !!document.getElementById('sHasShipping')?.checked;
+  const analMode = hasShipping ? (document.getElementById('sAnalMode')?.value || 'standard') : 'pickup';
+  let netRev = gross;
+  if (hasShipping && analMode === 'olx') {
+    const rawAfter = document.getElementById('sNetAfterOlxFee')?.value;
+    netRev = (rawAfter !== '' && rawAfter !== undefined) ? Math.max(0, Number(rawAfter) || 0) : gross;
+  } else if (hasShipping) {
+    netRev = Math.max(0, gross - Math.max(0, Number(document.getElementById('sShippingCost')?.value) || 0));
+  }
+  const costInfo = estimateSaleCost(product, qty, stockId, lotVal);
+  badge.textContent = costInfo.source;
+  const profitUnit = (netRev - costInfo.totalCost) / qty;
+  const marginPct = netRev > 0 ? ((netRev - costInfo.totalCost) / netRev) * 100 : 0;
+  const cls = gross <= 0 ? '' : (profitUnit >= 0 ? 'pos' : 'neg');
+  grid.innerHTML = `
+    <div class="margin-preview-cell"><div class="lbl">Koszt / szt.</div><div class="val">${fmt(costInfo.unitCost)}</div></div>
+    <div class="margin-preview-cell"><div class="lbl">Zysk / szt.</div><div class="val ${cls}">${gross > 0 ? fmt(profitUnit) : '—'}</div></div>
+    <div class="margin-preview-cell"><div class="lbl">Marża</div><div class="val ${cls}">${gross > 0 ? fmtPct(marginPct) : '—'}</div></div>
+  `;
+}
+
+function isInvoiceReadyForQueue(sale) { return !!(sale && sale.reqFv && (sale.payment === 'pobranie' ? sale.codDone : true)); }
+function deleteInvoice(id) {
+  const s = state.sales.find(x => x.id === id); if (!s) return;
+  showConfirm(`Usunąć fakturę dla „${s.product}” z kolejki FV?`, () => { pushUndo(); s.hadInvoice = true; s.reqFv = false; s.fvSent = false; saveState(); renderAll(); }, 'Usuń fakturę');
+}
+function clearSentInvoices() {
+  const sent = getFilteredInvoices().filter(s => s.fvSent);
+  if (!sent.length) return showMsg('Brak wysłanych faktur do usunięcia.');
+  showConfirm(`Usunąć ${sent.length} wysłanych faktur?`, () => {
+    pushUndo(); const ids = new Set(sent.map(s => s.id));
+    state.sales.forEach(s => { if (ids.has(s.id)) { s.hadInvoice = true; s.reqFv = false; s.fvSent = false; } });
+    saveState(); renderAll();
+  }, 'Usuń wysłane faktury');
+}
+
+function findStockItem(name) {
+  const key = (name || '').trim().toLowerCase();
+  if (!key) return null;
+  return state.stock.find(s => s.name.trim().toLowerCase() === key || (s.sku && s.sku.trim().toLowerCase() === key));
+}
+function getStockQty(item) { return (item.lots || []).reduce((a, l) => a + (Number(l.qty) || 0), 0); }
+function getStockValue(item) { return (item.lots || []).reduce((a, l) => a + (Number(l.qty) || 0) * (Number(l.unitCost) || 0), 0); }
+function addLotToStock(name, qty, unitCost, meta = {}) {
+  qty = Number(qty) || 0; unitCost = Number(unitCost) || 0; const purchaseDate = meta.purchaseDate || '';
+  if (qty <= 0) return;
+  let item = findStockItem(name);
+  if (!item) { item = { id: uid(), name: name.trim(), sku: meta.sku || '', low: Number(meta.low ?? 1), lots: [], lastUnitCost: unitCost }; state.stock.push(item); }
+  const ex = (item.lots || []).find(l => Math.abs((Number(l.unitCost) || 0) - unitCost) < 0.005 && (l.purchaseDate || '') === purchaseDate);
+  if (ex) ex.qty += qty; else item.lots.push({ qty, unitCost, purchaseDate });
+  item.lastUnitCost = unitCost;
+  if (meta.sku) item.sku = meta.sku;
+  if (meta.low !== undefined && meta.low !== '') item.low = Math.max(0, Number(meta.low) || 0);
+}
+function deductFIFO(name, qty) {
+  const item = findStockItem(name); if (!item) return { totalCost: 0, deducted: 0, purchaseDates: [] };
+  let rem = Number(qty) || 0, cost = 0, deducted = 0; const purchaseDates = [];
+  while (rem > 0 && item.lots.length > 0) {
+    const lot = item.lots[0], take = Math.min(rem, Number(lot.qty) || 0);
+    if (lot.purchaseDate && !purchaseDates.includes(lot.purchaseDate)) purchaseDates.push(lot.purchaseDate);
+    cost += take * (Number(lot.unitCost) || 0); lot.qty -= take; rem -= take; deducted += take;
+    if (lot.qty <= 0) item.lots.shift();
+  }
+  return { totalCost: cost, deducted, purchaseDates };
+}
+function deductSpecificLot(name, lotIndex, qty) {
+  const item = findStockItem(name); const lot = item?.lots?.[lotIndex];
+  if (!item || !lot) return deductFIFO(name, qty);
+  const take = Math.min(Number(qty) || 0, Number(lot.qty) || 0);
+  const totalCost = take * (Number(lot.unitCost) || 0);
+  const purchaseDates = lot.purchaseDate ? [lot.purchaseDate] : [];
+  lot.qty -= take; if (lot.qty <= 0) item.lots.splice(lotIndex, 1);
+  return { totalCost, deducted: take, purchaseDates };
+}
+function removeExactLotFromStock(name, qty, unitCost) {
+  const item = findStockItem(name); if (!item) return;
+  let rem = Number(qty) || 0; const target = Number(unitCost) || 0;
+  for (let i = item.lots.length - 1; i >= 0 && rem > 0; i--) {
+    const lot = item.lots[i];
+    if (Math.abs((Number(lot.unitCost) || 0) - target) < 0.005) {
+      const take = Math.min(rem, Number(lot.qty) || 0); lot.qty -= take; rem -= take;
+      if (lot.qty <= 0) item.lots.splice(i, 1);
+    }
+  }
+  if (rem > 0) deductFIFO(name, rem);
+}
+
+function addStockManual() {
+  const name = document.getElementById('stName').value.trim(), sku = document.getElementById('stSku').value.trim();
+  const qty = Number(document.getElementById('stQty').value) || 0, cost = Number(document.getElementById('stCost').value) || 0;
+  const purchaseDate = document.getElementById('stPurchaseDate')?.value || '', low = Math.max(0, Number(document.getElementById('stLow').value) || 0);
+  if (!name || qty <= 0) return showMsg('Podaj nazwę produktu i ilość > 0.');
+  pushUndo(); addLotToStock(name, qty, cost, { sku, low, purchaseDate });
+  document.getElementById('stName').value = ''; document.getElementById('stSku').value = ''; document.getElementById('stCost').value = '';
+  saveState(); renderAll();
+}
+function renameStock(id) {
+  const item = state.stock.find(s => s.id === id); if (!item) return;
+  showTextPrompt(`Nowa nazwa dla „${item.name}”:`, item.name, newName => {
+    pushUndo();
+    const target = state.stock.find(s => s.id !== item.id && s.name.trim().toLowerCase() === newName.toLowerCase());
+    if (target) { (item.lots || []).forEach(l => addLotToStock(target.name, l.qty, l.unitCost, { purchaseDate: l.purchaseDate })); state.stock = state.stock.filter(s => s.id !== item.id); }
+    else item.name = newName;
+    normalizeStockLots(state.stock); saveState(); renderAll();
+  });
+}
+function editStockLow(id) {
+  const item = state.stock.find(s => s.id === id); if (!item) return;
+  showNumberPrompt(`Nowy próg dla „${item.name}”:`, Number(item.low ?? 1), v => { pushUndo(); item.low = v; saveState(); renderAll(); });
+}
+function adjustStock(id, delta) {
+  const item = state.stock.find(s => s.id === id); if (!item) return;
+  pushUndo(); if (delta > 0) addLotToStock(item.name, delta, Number(item.lastUnitCost) || 0); else deductFIFO(item.name, Math.abs(delta));
+  saveState(); renderAll();
+}
+function deleteStock(id) { showConfirm('Usunąć produkt z magazynu?', () => { pushUndo(); state.stock = state.stock.filter(s => s.id !== id); saveState(); renderAll(); }); }
+
+function onStockFilterInput(val) {
+  const q = (val || '').trim().toLowerCase(), sel = document.getElementById('sStockSelect');
+  const match = state.stock.find(s => s.name.trim().toLowerCase() === q || (s.sku && s.sku.trim().toLowerCase() === q));
+  if (match && sel) { sel.value = match.id; document.getElementById('sProduct').value = match.name; document.getElementById('sLotSelect').value = 'fifo'; }
+  syncSaleSelectors();
+}
+function syncSaleSelectors() {
+  const sel = document.getElementById('sStockSelect'), lotSel = document.getElementById('sLotSelect'), dl = document.getElementById('sStockDatalist');
+  if (!sel || !lotSel) return;
+  const filterQ = (document.getElementById('sStockFilter')?.value || '').trim().toLowerCase();
+  const prevStockId = sel.value;
+  const filteredStock = filterQ ? state.stock.filter(s => `${s.name} ${s.sku || ''}`.toLowerCase().includes(filterQ)) : state.stock;
+  if (dl) dl.innerHTML = state.stock.map(s => `<option value="${esc(s.name)}">${getStockQty(s)} szt.</option>`).join('');
+  sel.innerHTML = `<option value="">— wpisz ręcznie poniżej —</option>` + filteredStock.map(s => `<option value="${s.id}">${esc(s.name)} (${getStockQty(s)} szt.)</option>`).join('');
+  if (prevStockId && state.stock.some(s => s.id === prevStockId)) sel.value = prevStockId;
+  const item = sel.value ? state.stock.find(s => s.id === sel.value) : findStockItem(document.getElementById('sProduct').value);
+  const prevLot = lotSel.value;
+  let options = `<option value="fifo">Automatyczna (najstarsza)</option>`;
+  (item ? [item] : filteredStock).forEach(s => (s.lots || []).forEach((lot, idx) => {
+    if (lot.qty > 0) options += `<option value="lot:${s.id}:${idx}">${esc(s.name)} — ${fmt(lot.unitCost)} (${lot.qty} szt.)</option>`;
+  }));
+  lotSel.innerHTML = options;
+  lotSel.value = [...lotSel.options].some(o => o.value === prevLot) ? prevLot : 'fifo';
+  renderSaleLotHint(); renderSaleCalcHint();
+}
+function onSelectSaleStock(stockId) {
+  const item = state.stock.find(s => s.id === stockId);
+  if (item) document.getElementById('sProduct').value = item.name;
+  document.getElementById('sLotSelect').value = 'fifo'; syncSaleSelectors();
+}
+function renderSaleLotHint() {
+  const hint = document.getElementById('sLotHint'), addBtn = document.getElementById('addSaleBtn');
+  const sel = document.getElementById('sStockSelect'), lotVal = document.getElementById('sLotSelect').value;
+  const item = sel?.value ? state.stock.find(s => s.id === sel.value) : findStockItem(document.getElementById('sProduct').value);
+  let outOfStock = false;
+  if (item) {
+    const avail = getStockQty(item), reqQty = Math.max(1, Number(document.getElementById('sQty')?.value) || 1);
+    if (avail <= 0) { outOfStock = true; if (hint) hint.innerHTML = `<span class="neg">Brak na stanie (0 szt.).</span>`; }
+    else if (hint) hint.textContent = reqQty > avail ? `Dostępne: ${avail} szt. (brak pełnego stanu).` : `Dostępne: ${avail} szt.`;
+  } else if (hint) hint.textContent = 'Poza magazynem.';
+  if (addBtn) { addBtn.disabled = outOfStock; addBtn.textContent = outOfStock ? 'Brak na stanie' : 'Dodaj sprzedaż'; }
+  renderSaleMarginPreview();
+}
+function addSale() {
+  const date = document.getElementById('sDate').value || todayISO();
+  const channel = document.getElementById('sChannel').value.trim() || 'Inne';
+  const product = document.getElementById('sProduct').value.trim();
+  const qty = Number(document.getElementById('sQty').value) || 1;
+  const price = Number(document.getElementById('sPrice').value) || 0;
+  const payment = document.getElementById('sPayment').value;
+  const manualPurchaseDate = document.getElementById('sPurchaseDate')?.value || '';
+  const nip = document.getElementById('sNip').value.trim(), note = document.getElementById('sNote').value.trim();
+  const reqFv = document.getElementById('sReqFv').checked, deductStock = document.getElementById('sDeductStock').checked;
+  const lotVal = document.getElementById('sLotSelect').value;
+  const hasShipping = !!document.getElementById('sHasShipping')?.checked;
+  const analyticsMode = hasShipping ? (document.getElementById('sAnalMode').value || 'standard') : 'pickup';
+  const shippingCost = (hasShipping && analyticsMode === 'standard') ? Math.max(0, Number(document.getElementById('sShippingCost').value) || 0) : 0;
+  const rawAfterOlx = document.getElementById('sNetAfterOlxFee').value;
+  const netAfterOlxFee = (hasShipping && analyticsMode === 'olx' && rawAfterOlx !== '') ? Math.max(0, Number(rawAfterOlx) || 0) : null;
+  if (!product || price <= 0) return showMsg('Podaj nazwę produktu i kwotę sprzedaży.');
+  const stockItem = (document.getElementById('sStockSelect')?.value ? state.stock.find(s => s.id === document.getElementById('sStockSelect').value) : null) || findStockItem(product);
+  if (stockItem) {
+    const avail = getStockQty(stockItem);
+    if (avail <= 0) return showMsg(`Brak na stanie dla „${stockItem.name}”.`);
+    if (qty > avail) return showMsg(`Za mało sztuk w magazynie (dostępne: ${avail}).`);
+  }
+  pushUndo();
+  let cogs = 0, usedFifo = false, purchaseDates = [];
+  if (deductStock) {
+    const res = (lotVal && lotVal.startsWith('lot:')) ? deductSpecificLot(state.stock.find(s => s.id === lotVal.split(':')[1])?.name || product, Number(lotVal.split(':')[2]), qty) : deductFIFO(product, qty);
+    cogs = res.totalCost; purchaseDates = res.purchaseDates || []; usedFifo = true;
+  } else {
+    const item = findStockItem(product);
+    if (item) cogs = (Number(item.lastUnitCost) || 0) * qty;
+  }
+  const usedCodes = new Set(state.sales.map(s => String(s.saleCode || '').trim().toUpperCase()).filter(Boolean));
+  state.sales.unshift({
+    id: uid(), saleCode: generateSaleCode(date, usedCodes), date, channel, product, qty, price,
+    purchaseDate: manualPurchaseDate || purchaseDates.join(', '), purchaseDates, cogs,
+    unitCost: qty > 0 ? cogs / qty : cogs, usedFifo, deductedStock: !!deductStock, payment, nip, note,
+    hasShipping, analyticsMode, shippingCost, netAfterOlxFee, reqFv, hadInvoice: !!reqFv, fvSent: false,
+    codDone: payment !== 'pobranie'
+  });
+  document.getElementById('sProduct').value = ''; document.getElementById('sPrice').value = ''; document.getElementById('sNip').value = ''; document.getElementById('sNote').value = '';
+  document.getElementById('sHasShipping').checked = false; onSaleShippingToggle(); document.getElementById('sReqFv').checked = false;
+  saveState(); renderAll();
+}
+function toggleSaleFlag(id, key) { const s = state.sales.find(x => x.id === id); if (!s) return; pushUndo(); s[key] = !s[key]; saveState(); renderAll(); }
+function deleteSale(id) {
+  const s = state.sales.find(x => x.id === id); if (!s) return;
+  pushUndo();
+  if (s.deductedStock || s.usedFifo) addLotToStock(s.product, s.qty, s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : 0);
+  state.sales = state.sales.filter(x => x.id !== id); saveState(); renderAll();
+}
+function openEditSale(id) {
+  const s = state.sales.find(x => x.id === id); if (!s) return;
+  const anMode = s.analyticsMode || 'standard';
+  document.getElementById('editModalTitle').textContent = `✏️ Edycja sprzedaży #${s.saleCode || s.id}`;
+  document.getElementById('editModalBody').innerHTML = `
+    <div class="grid-2">
+      <div><label class="field">Data</label><input type="date" id="edSDate" value="${esc(s.date || '')}"></div>
+      <div><label class="field">Kanał</label><input type="text" id="edSChannel" value="${esc(s.channel || '')}"></div>
+      <div><label class="field">Produkt</label><input type="text" id="edSProduct" value="${esc(s.product || '')}"></div>
+      <div><label class="field">Ilość</label><input type="number" min="1" id="edSQty" value="${Number(s.qty) || 1}"></div>
+      <div><label class="field">Brutto (zł)</label><input type="number" step="0.01" id="edSPrice" value="${Number(s.price) || 0}"></div>
+      <div><label class="field">Płatność</label><select id="edSPayment"><option value="gotówka" ${s.payment==='gotówka'?'selected':''}>gotówka</option><option value="przelew" ${s.payment==='przelew'?'selected':''}>przelew</option><option value="pobranie" ${s.payment==='pobranie'?'selected':''}>pobranie</option></select></div>
+      <div><label class="field">NIP</label><input type="text" id="edSNip" value="${esc(s.nip || '')}"></div>
+      <div><label class="field">Notatka</label><input type="text" id="edSNote" value="${esc(s.note || '')}"></div>
+    </div>
+    <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:12px;">
+      <label class="check"><input type="checkbox" id="edSHasShip" ${s.hasShipping?'checked':''}> Potrącenia wysyłka/OLX</label>
+      <label class="check"><input type="checkbox" id="edSReqFv" ${s.reqFv?'checked':''}> Faktura</label>
+      <label class="check"><input type="checkbox" id="edSFvSent" ${s.fvSent?'checked':''}> FV wysłana</label>
+    </div>
+    <div class="grid-2" style="margin-top:6px;">
+      <div><label class="field">Tryb</label><select id="edSAnalMode"><option value="standard" ${anMode==='standard'?'selected':''}>Wysyłka</option><option value="olx" ${anMode==='olx'?'selected':''}>OLX</option></select></div>
+      <div><label class="field">Koszt wysyłki / Kwota po OLX</label><input type="number" step="0.01" id="edSShipCost" value="${anMode==='olx' ? (s.netAfterOlxFee ?? '') : (Number(s.shippingCost) || 0)}"></div>
+    </div>`;
+  document.getElementById('editModalSaveBtn').onclick = () => {
+    const newProduct = document.getElementById('edSProduct').value.trim(), newPrice = Number(document.getElementById('edSPrice').value) || 0;
+    if (!newProduct || newPrice <= 0) return showMsg('Podaj produkt i kwotę > 0.');
+    pushUndo();
+    s.date = document.getElementById('edSDate').value || s.date; s.channel = document.getElementById('edSChannel').value.trim() || 'Inne';
+    s.product = newProduct; s.qty = Math.max(1, Number(document.getElementById('edSQty').value) || 1); s.price = newPrice;
+    s.payment = document.getElementById('edSPayment').value; s.nip = document.getElementById('edSNip').value.trim(); s.note = document.getElementById('edSNote').value.trim();
+    s.hasShipping = !!document.getElementById('edSHasShip').checked; s.analyticsMode = s.hasShipping ? document.getElementById('edSAnalMode').value : 'pickup';
+    const val = Number(document.getElementById('edSShipCost').value) || 0;
+    s.shippingCost = (s.hasShipping && s.analyticsMode === 'standard') ? val : 0;
+    s.netAfterOlxFee = (s.hasShipping && s.analyticsMode === 'olx') ? val : null;
+    s.reqFv = !!document.getElementById('edSReqFv').checked; if (s.reqFv) s.hadInvoice = true; s.fvSent = !!document.getElementById('edSFvSent').checked;
+    saveState(); closeEditModal(); renderAll();
+  };
+  document.getElementById('editModal').classList.add('open');
+}
+function openEditCost(id) {
+  const c = state.costs.find(x => x.id === id); if (!c) return;
+  document.getElementById('editModalTitle').textContent = '✏️ Edycja kosztu';
+  document.getElementById('editModalBody').innerHTML = `<div class="grid-2"><div><label class="field">Data</label><input type="date" id="edCDate" value="${esc(c.date)}"></div><div><label class="field">Kategoria</label><input type="text" id="edCCat" value="${esc(c.cat)}"></div><div><label class="field">Kwota</label><input type="number" step="0.01" id="edCAmount" value="${Number(c.amount)||0}"></div><div><label class="field">Opis</label><input type="text" id="edCDesc" value="${esc(c.desc||'')}"></div></div>`;
+  document.getElementById('editModalSaveBtn').onclick = () => {
+    pushUndo(); c.date = document.getElementById('edCDate').value || c.date; c.cat = document.getElementById('edCCat').value.trim() || 'Inne';
+    c.amount = Number(document.getElementById('edCAmount').value) || c.amount; c.desc = document.getElementById('edCDesc').value.trim();
+    saveState(); closeEditModal(); renderAll();
+  };
+  document.getElementById('editModal').classList.add('open');
+}
+function openEditPZ(id) {
+  const p = state.pz.find(x => x.id === id); if (!p) return;
+  document.getElementById('editModalTitle').textContent = '✏️ Edycja PZ';
+  document.getElementById('editModalBody').innerHTML = `<div class="grid-2"><div><label class="field">Data</label><input type="date" id="edPDate" value="${esc(p.date)}"></div><div><label class="field">Dostawca</label><input type="text" id="edPSupplier" value="${esc(p.supplier||'')}"></div><div><label class="field">Produkt</label><input type="text" id="edPProduct" value="${esc(p.product)}"></div><div><label class="field">Ilość</label><input type="number" min="1" id="edPQty" value="${Number(p.qty)||1}"></div><div><label class="field">Koszt jedn.</label><input type="number" step="0.01" id="edPUnitCost" value="${Number(p.unitCost)||0}"></div></div>`;
+  document.getElementById('editModalSaveBtn').onclick = () => {
+    pushUndo();
+    if (p.stockAdded) removeExactLotFromStock(p.product, p.qty, p.unitCost);
+    p.date = document.getElementById('edPDate').value || p.date; p.supplier = document.getElementById('edPSupplier').value.trim();
+    p.product = document.getElementById('edPProduct').value.trim() || p.product; p.qty = Math.max(1, Number(document.getElementById('edPQty').value)||1);
+    p.unitCost = Math.max(0, Number(document.getElementById('edPUnitCost').value)||0); p.total = p.qty * p.unitCost;
+    if (p.stockAdded) addLotToStock(p.product, p.qty, p.unitCost, { purchaseDate: p.date });
+    saveState(); closeEditModal(); renderAll();
+  };
+  document.getElementById('editModal').classList.add('open');
+}
+
+function addPZ() {
+  const date = document.getElementById('pDate').value || todayISO(), supplier = document.getElementById('pSupplier').value.trim();
+  const product = document.getElementById('pProduct').value.trim(), qty = Number(document.getElementById('pQty').value) || 1;
+  const unitCost = Number(document.getElementById('pUnitCost').value) || 0, addStockNow = document.getElementById('pAddStock').checked;
+  if (!product || qty <= 0) return showMsg('Podaj produkt i ilość.');
+  pushUndo();
+  state.pz.unshift({ id: uid(), date, supplier, product, qty, unitCost, total: qty * unitCost, status: addStockNow ? 'zamkniete' : 'otwarte', stockAdded: addStockNow });
+  if (addStockNow) addLotToStock(product, qty, unitCost, { purchaseDate: date });
+  document.getElementById('pProduct').value = ''; document.getElementById('pUnitCost').value = ''; document.getElementById('pAddStock').checked = false;
+  saveState(); renderAll();
+}
+function receivePZ(id) { const p = state.pz.find(x => x.id === id); if (!p || p.stockAdded) return; pushUndo(); p.status = 'zamkniete'; addLotToStock(p.product, p.qty, p.unitCost, { purchaseDate: p.date || todayISO() }); p.stockAdded = true; saveState(); renderAll(); }
+function togglePZStatus(id) { const p = state.pz.find(x => x.id === id); if (!p) return; if (p.status === 'otwarte') return receivePZ(id); pushUndo(); if (p.stockAdded) { removeExactLotFromStock(p.product, p.qty, p.unitCost); p.stockAdded = false; } p.status = 'otwarte'; saveState(); renderAll(); }
+function deletePZ(id) { const p = state.pz.find(x => x.id === id); if (!p) return; pushUndo(); if (p.stockAdded) removeExactLotFromStock(p.product, p.qty, p.unitCost); state.pz = state.pz.filter(x => x.id !== id); saveState(); renderAll(); }
+
+function applyLinkedSaleToReturnForm(sale) {
+  const codeInp = document.getElementById('rSaleCodeInput'), sel = document.getElementById('rSaleLink');
+  if (!sale) return;
+  const sum = getSaleReturnSummary(sale);
+  if (codeInp) codeInp.value = sale.saleCode || sale.id; if (sel) sel.value = sale.id;
+  document.getElementById('rSaleDate').value = sale.date || ''; document.getElementById('rProduct').value = sale.product || '';
+  document.getElementById('rQty').value = sum.remainingQty > 0 ? sum.remainingQty : (sale.qty || 1);
+  document.getElementById('rAmount').value = sum.remainingAmount > 0 ? sum.remainingAmount.toFixed(2) : '0.00';
+}
+function onReturnSaleCodeInput(val) { const sale = findSaleByCodeOrId(val); if (sale) applyLinkedSaleToReturnForm(sale); }
+function onSelectReturnSale(saleId) { const s = state.sales.find(x => x.id === saleId); if (s) applyLinkedSaleToReturnForm(s); }
+function addClientReturn() {
+  const saleCodeInput = (document.getElementById('rSaleCodeInput')?.value || '').trim().toUpperCase().replace(/^#/, '');
+  const linkedSale = (document.getElementById('rSaleLink').value ? state.sales.find(s => s.id === document.getElementById('rSaleLink').value) : null) || findSaleByCodeOrId(saleCodeInput);
+  const date = document.getElementById('rDate').value || todayISO(), product = document.getElementById('rProduct').value.trim();
+  const qty = Number(document.getElementById('rQty').value) || 1, amount = Number(document.getElementById('rAmount').value) || 0;
+  const manualUnitCost = Number(document.getElementById('rUnitCost').value) || 0, reason = document.getElementById('rReason').value.trim();
+  if (!product || amount <= 0) return showMsg('Podaj produkt i kwotę zwrotu.');
+  pushUndo();
+  const restockUnitCost = manualUnitCost > 0 ? manualUnitCost : (linkedSale && linkedSale.qty > 0 ? (Number(linkedSale.cogs) || 0) / linkedSale.qty : (Number(findStockItem(product)?.lastUnitCost) || 0));
+  state.returns.unshift({
+    id: uid(), saleId: linkedSale?.id || '', saleCode: linkedSale?.saleCode || saleCodeInput, saleDate: document.getElementById('rSaleDate').value || linkedSale?.date || date,
+    date, settledDate: null, product, qty, amount, reason, status: 'otwarte', restock: false, restockUnitCost
+  });
+  ['rSaleCodeInput','rSaleLink','rProduct','rAmount','rUnitCost','rReason'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  saveState(); renderAll();
+}
+function restockClientReturn(id) { const r = state.returns.find(x => x.id === id); if (!r || r.restock) return; pushUndo(); addLotToStock(r.product, r.qty, Number(r.restockUnitCost) || 0); r.restock = true; saveState(); renderAll(); }
+function settleClientReturn(id) { const r = state.returns.find(x => x.id === id); if (!r) return; pushUndo(); r.status = 'zamkniete'; r.settledDate = todayISO(); saveState(); renderAll(); }
+function toggleReturnStatus(id) { const r = state.returns.find(x => x.id === id); if (!r) return; pushUndo(); r.status = r.status === 'otwarte' ? 'zamkniete' : 'otwarte'; r.settledDate = r.status === 'zamkniete' ? todayISO() : null; saveState(); renderAll(); }
+function deleteClientReturn(id) { const r = state.returns.find(x => x.id === id); if (!r) return; pushUndo(); if (r.restock) removeExactLotFromStock(r.product, r.qty, Number(r.restockUnitCost) || 0); state.returns = state.returns.filter(x => x.id !== id); saveState(); renderAll(); }
+function onSelectAllegroStock(stockId) { const item = state.stock.find(s => s.id === stockId); if (item) document.getElementById('raDesc').value = item.name; }
+function addAllegroReturn() {
+  const date = document.getElementById('raDate').value || todayISO(), desc = document.getElementById('raDesc').value.trim();
+  const qty = Math.max(1, Number(document.getElementById('raQty').value) || 1), amount = Number(document.getElementById('raAmount').value) || 0;
+  if (!desc || amount <= 0) return showMsg('Podaj opis i kwotę.');
+  pushUndo(); state.allegroReturns.unshift({ id: uid(), date, settledDate: null, desc, qty, amount, status: 'otwarte', stockDeducted: false, deductedCost: 0 });
+  document.getElementById('raDesc').value = ''; document.getElementById('raAmount').value = ''; saveState(); renderAll();
+}
+function deductAllegroReturnStock(id) { const r = state.allegroReturns.find(x => x.id === id); if (!r || r.stockDeducted) return; pushUndo(); const res = deductFIFO(r.desc, r.qty || 1); r.stockDeducted = true; r.deductedCost = res.totalCost; saveState(); renderAll(); }
+function settleAllegroReturn(id) { const r = state.allegroReturns.find(x => x.id === id); if (!r) return; pushUndo(); r.status = 'zamkniete'; r.settledDate = todayISO(); saveState(); renderAll(); }
+function reopenAllegroReturn(id) { const r = state.allegroReturns.find(x => x.id === id); if (!r) return; pushUndo(); r.status = 'otwarte'; r.settledDate = null; saveState(); renderAll(); }
+function deleteAllegroReturn(id) {
+  const r = state.allegroReturns.find(x => x.id === id); if (!r) return;
+  pushUndo(); if (r.stockDeducted) addLotToStock(r.desc, r.qty || 1, (r.qty || 1) > 0 ? (Number(r.deductedCost) || 0) / (r.qty || 1) : 0);
+  state.allegroReturns = state.allegroReturns.filter(x => x.id !== id); saveState(); renderAll();
+}
+function addCost() {
+  const date = document.getElementById('cDate').value || todayISO(), cat = document.getElementById('cCat').value.trim() || 'Inne';
+  const amount = Number(document.getElementById('cAmount').value) || 0, desc = document.getElementById('cDesc').value.trim();
+  if (amount <= 0) return showMsg('Podaj kwotę kosztu.');
+  pushUndo(); state.costs.unshift({ id: uid(), date, cat, amount, desc });
+  document.getElementById('cCat').value = ''; document.getElementById('cAmount').value = ''; document.getElementById('cDesc').value = '';
+  saveState(); renderAll();
+}
+function deleteCost(id) { pushUndo(); state.costs = state.costs.filter(c => c.id !== id); saveState(); renderAll(); }
+
+function onOrderTypeChange() {
+  const isPickup = (document.getElementById('orderType')?.value || 'pickup') === 'pickup';
+  document.getElementById('orderPickupFields').style.display = isPickup ? 'grid' : 'none';
+  document.getElementById('orderShippingFields').style.display = isPickup ? 'none' : 'block';
+}
+function addNote() {
+  const type = document.getElementById('orderType')?.value || 'pickup', product = document.getElementById('orderProduct')?.value.trim() || '', text = document.getElementById('noteInput').value.trim();
+  const payload = { id: uid(), date: todayISO(), type, product, text, orderStatus: 'new' };
+  if (type === 'pickup') {
+    payload.contact = document.getElementById('orderContact')?.value.trim() || '';
+    payload.pickupWhen = document.getElementById('orderPickupWhen')?.value.trim() || '';
+    if (!product || !payload.contact || !payload.pickupWhen) return showMsg('Uzupełnij produkt, kontakt i termin przyjazdu.');
+  } else {
+    payload.fullName = document.getElementById('orderFullName')?.value.trim() || '';
+    payload.phone = document.getElementById('orderPhone')?.value.trim() || '';
+    payload.street = document.getElementById('orderStreet')?.value.trim() || '';
+    payload.zip = document.getElementById('orderZip')?.value.trim() || '';
+    payload.city = document.getElementById('orderCity')?.value.trim() || '';
+    payload.price = Number(document.getElementById('orderPrice')?.value);
+    payload.email = document.getElementById('orderEmail')?.value.trim() || '';
+    payload.shipDate = document.getElementById('orderShipDate')?.value || '';
+    if (!payload.fullName || !payload.street || !payload.zip || !payload.city || !payload.phone || !(payload.price > 0)) return showMsg('Uzupełnij wymagane pola zamówienia i cenę > 0.');
+  }
+  pushUndo(); state.notes.unshift(payload);
+  ['orderProduct','orderContact','orderPickupWhen','orderFullName','orderStreet','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShipDate','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  saveState(); renderAll();
+}
+function toggleOrderStatus(id) { const n = state.notes.find(x => x.id === id); if (!n) return; pushUndo(); n.orderStatus = n.orderStatus === 'sent' ? 'new' : 'sent'; saveState(); renderAll(); }
+function clearSentOrders() {
+  const sentCount = state.notes.filter(n => (n.orderStatus || 'new') === 'sent').length;
+  if (!sentCount) return showMsg('Brak wysłanych zamówień.');
+  showConfirm(`Usunąć ${sentCount} wysłanych zamówień?`, () => { pushUndo(); state.notes = state.notes.filter(n => (n.orderStatus || 'new') !== 'sent'); saveState(); renderAll(); });
+}
+function copyOrderDetails(id) {
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', n.street ? `Adres: ${n.street}, ${n.zip} ${n.city}` : '', n.phone ? `Tel: ${n.phone}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(out).then(() => showMsg('Skopiowano.')).catch(() => showMsg(out, 'Zamówienie'));
+}
+function deleteNote(id) { pushUndo(); state.notes = state.notes.filter(n => n.id !== id); saveState(); renderAll(); }
+function addIssue() { const title = document.getElementById('iTitle').value.trim(), prio = document.getElementById('iPrio').value; if (!title) return; pushUndo(); state.issues.unshift({ id: uid(), date: todayISO(), title, prio, done: false }); document.getElementById('iTitle').value = ''; saveState(); renderAll(); }
+function toggleIssue(id) { const i = state.issues.find(x => x.id === id); if (!i) return; pushUndo(); i.done = !i.done; saveState(); renderAll(); }
+function deleteIssue(id) { pushUndo(); state.issues = state.issues.filter(x => x.id !== id); saveState(); renderAll(); }
+
+function getReturnAccountingDate(r) { return r.status === 'zamkniete' ? (r.settledDate || r.date || '') : (r.date || ''); }
+
+/* ---------- CLOSE MONTH (EXPORT + CLEAN CLOSED ITEMS, NO ARCHIVE) ---------- */
+function buildCloseMonthPreview(ym) {
+  const salesToRemove = state.sales.filter(s => (s.date || '').slice(0,7) === ym && !(isInvoiceReadyForQueue(s) && !s.fvSent) && !(s.payment === 'pobranie' && s.reqFv && !s.codDone));
+  const pzToRemove = state.pz.filter(p => (p.date || '').slice(0,7) === ym && p.status !== 'otwarte');
+  const retToRemove = state.returns.filter(r => getReturnAccountingDate(r).slice(0,7) === ym && r.status !== 'otwarte');
+  const costsToRemove = state.costs.filter(c => (c.date || '').slice(0,7) === ym);
+
+  const openCodFv = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone).length;
+  const openFv = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent).length;
+  const openReturns = state.returns.filter(r => r.status === 'otwarte').length + state.allegroReturns.filter(r => r.status === 'otwarte').length;
+  const openPz = state.pz.filter(p => p.status === 'otwarte').length;
+
+  return {
+    salesIds: new Set(salesToRemove.map(s => s.id)),
+    pzIds: new Set(pzToRemove.map(p => p.id)),
+    retIds: new Set(retToRemove.map(r => r.id)),
+    costsIds: new Set(costsToRemove.map(c => c.id)),
+    salesCount: salesToRemove.length, pzCount: pzToRemove.length, retCount: retToRemove.length, costsCount: costsToRemove.length,
+    openCodFv, openFv, openReturns, openPz, stockSku: state.stock.length
+  };
+}
+
+function openCloseMonthModal() {
+  const ym = state.ui.month || currentMonthISO();
+  closeMonthTarget = ym;
+  const p = buildCloseMonthPreview(ym);
+  document.getElementById('closeMonthTitle').textContent = `Zamknięcie miesiąca ${ym}`;
+  document.getElementById('closeMonthBody').innerHTML = `
+    <div>Po pobraniu CSV i JSON zostaną usunięte zamknięte pozycje z <b>${ym}</b>: <b>${p.salesCount}</b> sprzedaży, <b>${p.pzCount}</b> PZ, <b>${p.retCount}</b> zwrotów, <b>${p.costsCount}</b> kosztów.</div>
+    <div class="close-preview-grid">
+      <div class="close-box"><div class="lbl">Zostanie: COD + FV</div><div class="num ${p.openCodFv?'warn':'pos'}">${p.openCodFv}</div></div>
+      <div class="close-box"><div class="lbl">Zostanie: FV do wysłania</div><div class="num ${p.openFv?'warn':'pos'}">${p.openFv}</div></div>
+      <div class="close-box"><div class="lbl">Zostanie: otwarte zwroty</div><div class="num ${p.openReturns?'warn':'pos'}">${p.openReturns}</div></div>
+      <div class="close-box"><div class="lbl">Zostanie: otwarte PZ / SKU</div><div class="num">${p.openPz} / ${p.stockSku}</div></div>
+    </div>`;
+  document.getElementById('closeMonthModal').classList.add('open');
+}
+function closeCloseMonthModal() { document.getElementById('closeMonthModal').classList.remove('open'); }
+function confirmCloseMonth() {
+  const ym = closeMonthTarget; if (!ym) return;
+  const p = buildCloseMonthPreview(ym);
+  pushUndo();
+  const filter = { scope: 'month', month: ym };
+  downloadFile(buildAuditCSV(filter), `raport-audytowy-${ym}.csv`, 'text/csv;charset=utf-8;');
+  setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 250);
+
+  state.sales = state.sales.filter(s => !p.salesIds.has(s.id));
+  state.pz = state.pz.filter(item => !p.pzIds.has(item.id));
+  state.returns = state.returns.filter(r => !p.retIds.has(r.id));
+  state.costs = state.costs.filter(c => !p.costsIds.has(c.id));
+
+  closeCloseMonthModal(); saveState(); renderAll();
+  showMsg(`Miesiąc ${ym} zamknięty. Pobrano CSV i JSON oraz usunięto zamknięte pozycje.`);
+}
+
+/* ---------- UNIFIED FILTER BARS (NO ARCHIVE) ---------- */
+function renderFilterBar(section) {
+  const el = document.getElementById('filter-' + section); if (!el) return;
+  const mode = state.ui.modes[section] === 'all' ? 'all' : 'month', m = state.ui.month;
+  const hasModes = ['sales','pz','returns','costs','invoices'].includes(section);
+  const isDateOnlyTab = ['dashboard','summary'].includes(section);
+  el.innerHTML = `
+    <input type="month" value="${m}" style="max-width:160px" onchange="syncMonth(this.value)">
+    ${hasModes ? `<div class="pill-group">
+      <button class="${mode==='month'?'active':''}" onclick="setMode('${section}','month')">Miesiąc</button>
+      <button class="${mode==='all'?'active':''}" onclick="setMode('${section}','all')">Wszystkie</button>
+    </div>` : ''}
+    <div class="date-range-group">
+      <span>Od</span><input type="date" value="${esc(state.ui.dateFrom || '')}" onchange="syncDateFilter('from', this.value)">
+      <span>Do</span><input type="date" value="${esc(state.ui.dateTo || '')}" onchange="syncDateFilter('to', this.value)">
+      ${isDateOnlyTab ? `<span>Dzień</span><input type="date" value="${esc(state.ui.dateExact || '')}" onchange="syncDateFilter('exact', this.value)">` : ''}
+      <button class="btn btn-ghost btn-sm" onclick="clearDateFilter()">×</button>
+    </div>
+  `;
+}
+
+function getDailyRevenueSummary(dayISO) {
+  const daySales = state.sales.filter(s => String(s.date || '').slice(0, 10) === dayISO);
+  const byPayment = { 'gotówka': 0, 'przelew': 0, 'pobranie': 0 };
+  let total = 0, units = 0;
+  daySales.forEach(s => { const amt = Number(s.price) || 0; total += amt; units += Number(s.qty) || 0; byPayment[s.payment || 'gotówka'] = (byPayment[s.payment || 'gotówka'] || 0) + amt; });
+  return { day: dayISO, count: daySales.length, units, total, cash: byPayment['gotówka'] || 0, transfer: byPayment['przelew'] || 0, cod: byPayment['pobranie'] || 0 };
+}
+function renderDailyRevenueCard(ym) {
+  const defaultDay = state.ui.dateExact || (todayISO().slice(0, 7) === ym ? todayISO() : `${ym}-01`);
+  const repInput = document.getElementById('dashReportDate'); if (repInput) repInput.value = defaultDay;
+  const r = getDailyRevenueSummary(defaultDay);
+  document.getElementById('dashDailyRevenueBody').innerHTML = `
+    <div class="grid-4">
+      <div class="kpi-box"><div class="kpi-label">Suma brutto (${esc(r.day)})</div><div class="kpi-val lg pos">${fmt(r.total)}</div><div class="kpi-sub">${r.count} transp. • ${r.units} szt.</div></div>
+      <div class="kpi-box"><div class="kpi-label">Gotówka</div><div class="kpi-val">${fmt(r.cash)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Przelew</div><div class="kpi-val info">${fmt(r.transfer)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">COD</div><div class="kpi-val warn">${fmt(r.cod)}</div></div>
+    </div>`;
+}
+function copyDailyRevenueReport() {
+  const r = getDailyRevenueSummary(document.getElementById('dashReportDate')?.value || todayISO());
+  const text = `Raport dobowy brutto (${r.day}): ${fmt(r.total)} | Gotówka: ${fmt(r.cash)} | Przelew: ${fmt(r.transfer)} | COD: ${fmt(r.cod)}`;
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showMsg('Skopiowano raport dobowy.')).catch(() => showMsg(text));
+}
+
+function matchExportFilter(dateStr, filter) {
+  const d = String(dateStr || '').slice(0, 10);
+  if (filter.scope === 'all') return true;
+  if (filter.scope === 'day') return d === filter.day;
+  if (filter.scope === 'range') return (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
+  return d.slice(0, 7) === filter.month;
+}
+
+function calcMetricsForFilter(filter) {
+  const sales = state.sales.filter(s => matchExportFilter(s.date, filter));
+  const returns = state.returns.filter(r => r.status === 'zamkniete' && matchExportFilter(getReturnAccountingDate(r), filter));
+  const allegroRet = state.allegroReturns.filter(r => r.status === 'zamkniete' && matchExportFilter(getReturnAccountingDate(r), filter));
+  const pz = state.pz.filter(p => matchExportFilter(p.date, filter));
+  const costs = state.costs.filter(c => matchExportFilter(c.date, filter));
+
+  const grossRev = sales.reduce((a, s) => a + (Number(s.price) || 0), 0);
+  const retOut = returns.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const allegroCostCredit = allegroRet.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const netRev = grossRev - retOut;
+  const cogs = sales.reduce((a, s) => a + (Number(s.cogs) || 0), 0);
+  const fixedCosts = costs.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const pzTotal = pz.reduce((a, p) => a + (Number(p.total) || 0), 0);
+
+  const totalCosts = Math.max(0, pzTotal + fixedCosts - allegroCostCredit);
+  const netProfit = netRev - totalCosts;
+  const margin = netRev > 0 ? (netProfit / netRev) * 100 : 0;
+  const cashflow = netRev - pzTotal - fixedCosts + allegroCostCredit;
+
+  let analSalesRev = 0, shippingTotal = 0, olxFeeTotal = 0;
+  const channels = {};
+  sales.forEach(s => {
+    const an = getSaleAnalytics(s);
+    analSalesRev += an.netRevenue; shippingTotal += an.shippingCost; olxFeeTotal += an.fee;
+    const ch = s.channel || 'Inne';
+    if (!channels[ch]) channels[ch] = { revAcc: 0, revAnal: 0, profitAnal: 0, orders: 0, deductions: 0 };
+    channels[ch].revAcc += Number(s.price) || 0; channels[ch].revAnal += an.netRevenue;
+    channels[ch].profitAnal += an.netRevenue - (Number(s.cogs) || 0); channels[ch].orders += 1; channels[ch].deductions += an.totalDeduction;
+  });
+  const deductionsTotal = shippingTotal + olxFeeTotal;
+  const netRevAnal = Math.max(0, analSalesRev - retOut);
+  const totalCostsAnal = Math.max(0, cogs + fixedCosts + deductionsTotal - allegroCostCredit);
+  const netProfitAnal = netRevAnal - totalCostsAnal;
+  const marginAnal = netRevAnal > 0 ? (netProfitAnal / netRevAnal) * 100 : 0;
+
+  return {
+    grossRev, retOut, allegroCostCredit, cogs, fixedCosts, pzTotal, totalCosts, netProfit, margin, cashflow,
+    orders: sales.length, units: sales.reduce((a, s) => a + (Number(s.qty) || 0), 0),
+    returnRate: grossRev > 0 ? (retOut / grossRev) * 100 : 0,
+    shippingTotal, olxFeeTotal, deductionsTotal, netRevAnal, totalCostsAnal, netProfitAnal, marginAnal, channels
+  };
+}
+
+function calcMonthMetrics(ym, ignoreDateFilter = false) {
+  if (!ignoreDateFilter && hasActiveDateFilter()) {
+    return calcMetricsForFilter({ scope: 'range', from: state.ui.dateExact || state.ui.dateFrom, to: state.ui.dateExact || state.ui.dateTo });
+  }
+  return calcMetricsForFilter({ scope: 'month', month: ym });
+}
+
+function renderSummaryStripHTML(k, mode = 'accounting') {
+  if (mode === 'analytics') {
+    return `
+      <div class="kpi-box"><div class="kpi-label">Przychód po potrąceniach</div><div class="kpi-val info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">COGS + stałe + potrąc.</div><div class="kpi-val">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Marża (analiza)</div><div class="kpi-val ${k.marginAnal>=0?'pos':'neg'}">${fmtPct(k.marginAnal)}</div></div>`;
+  }
+  return `
+    <div class="kpi-box"><div class="kpi-label">Sprzedaż brutto (ks.)</div><div class="kpi-val">${fmt(k.grossRev)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zwroty klientów</div><div class="kpi-val warn">${fmtPct(k.returnRate)}</div><div class="kpi-sub">-${fmt(k.retOut)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Przychód netto (ks.)</div><div class="kpi-val info">${fmt(k.netRev)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ + stałe − zw. dost.</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zysk (księgowość)</div><div class="kpi-val ${k.netProfit>=0?'pos':'neg'}">${fmt(k.netProfit)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Cashflow</div><div class="kpi-val ${k.cashflow>=0?'pos':'neg'}">${fmt(k.cashflow)}</div></div>`;
+}
+
+function renderChannelsHTML(channels) {
+  const entries = Object.entries(channels).sort((a,b) => b[1].revAcc - a[1].revAcc);
+  if (!entries.length) return '<div class="empty">Brak sprzedaży w tym okresie.</div>';
+  return `<table><thead><tr><th>Kanał</th><th class="right">Zam.</th><th class="right">Brutto (ks.)</th><th class="right">Potrącenia</th><th class="right">Po potrąc. (an.)</th><th class="right">Zysk (an.)</th></tr></thead><tbody>
+    ${entries.map(([ch, v]) => `<tr><td><b>${esc(ch)}</b></td><td class="right">${v.orders}</td><td class="right">${fmt(v.revAcc)}</td><td class="right warn">-${fmt(v.deductions)}</td><td class="right info">${fmt(v.revAnal)}</td><td class="right ${v.profitAnal>=0?'pos':'neg'}">${fmt(v.profitAnal)}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+
+/* ---------- RENDER ALL ---------- */
+function renderAll() {
+  ensureSaleCodes(state.sales); syncClearButtons();
+  const ym = state.ui.month, dateScoped = hasActiveDateFilter();
+  ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
+  syncSaleSelectors();
+
+  const fvQueue = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent && (!dateScoped || matchDateFilter(s.date)));
+  const codQueue = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && (!dateScoped || matchDateFilter(s.date)));
+  const openReturns = state.returns.filter(r => r.status === 'otwarte' && (!dateScoped || matchDateFilter(r.date)));
+  const openAllegroReturns = state.allegroReturns.filter(r => r.status === 'otwarte' && (!dateScoped || matchDateFilter(r.date)));
+  const overdueReturns = openReturns.filter(r => daysElapsedSince(r.date) >= 15);
+  const openPz = state.pz.filter(p => p.status === 'otwarte' && (!dateScoped || matchDateFilter(p.date)));
+  const openIssues = state.issues.filter(i => !i.done && (!dateScoped || matchDateFilter(i.date)));
+  const stockCapital = state.stock.reduce((a, s) => a + getStockValue(s), 0);
+
+  document.getElementById('headerMeta').textContent = `Miesiąc: ${ym} • SKU: ${state.stock.length} • Kapitał FIFO: ${fmt(stockCapital)}`;
+
+  const k = calcMonthMetrics(ym);
+  document.getElementById('dashAccountingGrid').innerHTML = `
+    <div class="kpi-box"><div class="kpi-label">Przychód netto (ks.)</div><div class="kpi-val lg info">${fmt(k.netRev)}</div><div class="kpi-sub">brutto: ${fmt(k.grossRev)} • zwroty: -${fmt(k.retOut)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val lg warn">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ: ${fmt(k.pzTotal)} • Stałe: ${fmt(k.fixedCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zysk (księgowość)</div><div class="kpi-val lg ${k.netProfit>=0?'pos':'neg'}">${fmt(k.netProfit)}</div><div class="kpi-sub">bez COGS i potrąceń</div></div>`;
+  document.getElementById('dashAnalyticsGrid').innerHTML = `
+    <div class="kpi-box"><div class="kpi-label">Przychód po potrąc. (an.)</div><div class="kpi-val lg info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">COGS + stałe + potrąc.</div><div class="kpi-val lg warn">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val lg ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div><div class="kpi-sub">marża: ${fmtPct(k.marginAnal)}</div></div>`;
+
+  renderDailyRevenueCard(ym);
+
+  const lowCount = state.stock.filter(s => { const q = getStockQty(s); return q > 0 && q <= (Number(s.low ?? 1)); }).length;
+  const zeroCount = state.stock.filter(s => getStockQty(s) === 0).length;
+  document.getElementById('dashTodoGrid').innerHTML = `
+    <div class="kpi-box clickable" onclick="switchTab('invoices')"><div class="kpi-label">🧾 Faktury (FV)</div><div class="kpi-val ${fvQueue.length?'warn':'pos'}">${fvQueue.length}</div></div>
+    <div class="kpi-box clickable" onclick="switchTab('cod')"><div class="kpi-label">🚚 COD + FV</div><div class="kpi-val ${codQueue.length?'warn':'pos'}">${codQueue.length}</div></div>
+    <div class="kpi-box clickable" onclick="switchTab('returns')"><div class="kpi-label">↩️ Zwroty</div><div class="kpi-val ${overdueReturns.length?'neg':(openReturns.length+openAllegroReturns.length)?'warn':'pos'}">${openReturns.length + openAllegroReturns.length}</div></div>
+    <div class="kpi-box clickable" onclick="switchTab('pz')"><div class="kpi-label">🛒 Zakupy / PZ</div><div class="kpi-val ${openPz.length?'warn':'pos'}">${openPz.length}</div></div>
+    <div class="kpi-box clickable" onclick="switchTab('stock')"><div class="kpi-label">📦 Magazyn</div><div class="kpi-val ${zeroCount?'neg':lowCount?'warn':'pos'}">${lowCount + zeroCount}</div></div>
+    <div class="kpi-box clickable" onclick="switchTab('issues')"><div class="kpi-label">⚠️ Sprawy</div><div class="kpi-val ${openIssues.length?'warn':'pos'}">${openIssues.length}</div></div>`;
+
+  document.getElementById('sumAccountingStrip').innerHTML = renderSummaryStripHTML(k, 'accounting');
+  document.getElementById('sumAnalyticsStrip').innerHTML = renderSummaryStripHTML(k, 'analytics');
+  document.getElementById('sumChannels').innerHTML = renderChannelsHTML(k.channels);
+  document.getElementById('sumDetails').innerHTML = `
+    <div class="kpi-box"><div class="kpi-label">Koszty stałe</div><div class="kpi-val">${fmt(k.fixedCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zakupy PZ</div><div class="kpi-val warn">${fmt(k.pzTotal)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">COGS (FIFO)</div><div class="kpi-val">${fmt(k.cogs)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Kapitał FIFO</div><div class="kpi-val info">${fmt(stockCapital)}</div></div>`;
+
+  // SPRZEDAŻ
+  const sMode = state.ui.modes.sales, sQuery = (document.getElementById('salesSearchQuery')?.value || '').trim().toLowerCase(), sDay = document.getElementById('salesSearchDay')?.value || '';
+  const salesFiltered = state.sales.filter(s => {
+    if (sDay && String(s.date || '').slice(0, 10) !== sDay) return false;
+    if (sQuery && !`${s.saleCode || ''} ${s.product} ${s.channel} ${s.note} ${s.nip} ${s.date}`.toLowerCase().includes(sQuery)) return false;
+    if (sDay || sQuery) return true;
+    if (dateScoped) return matchDateFilter(s.date);
+    return sMode === 'month' ? s.date.slice(0,7) === ym : true;
+  });
+  const salesGross = salesFiltered.reduce((a, s) => a + (Number(s.price) || 0), 0);
+  const salesAnalRev = salesFiltered.reduce((a, s) => a + getSaleAnalytics(s).netRevenue, 0);
+  const salesCogs = salesFiltered.reduce((a, s) => a + (Number(s.cogs) || 0), 0);
+  document.getElementById('salesSummaryStrip').innerHTML = `
+    <div class="kpi-box"><div class="kpi-label">Transakcje</div><div class="kpi-val info">${salesFiltered.length}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Brutto (ks.)</div><div class="kpi-val">${fmt(salesGross)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Po potrąc. − COGS</div><div class="kpi-val ${(salesAnalRev-salesCogs)>=0?'pos':'neg'}">${fmt(salesAnalRev - salesCogs)}</div></div>`;
+  document.getElementById('salesList').innerHTML = salesFiltered.length ? salesFiltered.map(s => {
+    const an = getSaleAnalytics(s), code = s.saleCode || s.id;
+    return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(code)}')">#${esc(code)}</span> ${esc(s.product)} (${s.qty} szt.) ${s.reqFv?`<span class="badge ${s.fvSent?'badge-green':'badge-amber'}">FV</span>`:''} ${an.totalDeduction>0?`<span class="badge badge-blue">-${fmt(an.totalDeduction)}</span>`:''}</div><div class="item-meta">${s.date} • ${esc(s.channel)} • ${esc(s.payment)}${s.nip?` • NIP: ${esc(s.nip)}`:''}</div></div><div class="item-right"><div class="pos" style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditSale('${s.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Usuń</button></div></div></div>`;
+  }).join('') : '<div class="empty">Brak sprzedaży.</div>';
+
+  // PZ
+  const pMode = state.ui.modes.pz, pQuery = (document.getElementById('pzSearchQuery')?.value || '').trim().toLowerCase(), pDay = document.getElementById('pzSearchDay')?.value || '';
+  const pzFiltered = state.pz.filter(p => {
+    if (pDay && String(p.date || '').slice(0, 10) !== pDay) return false;
+    if (pQuery && !`${p.product} ${p.supplier} ${p.date}`.toLowerCase().includes(pQuery)) return false;
+    if (pDay || pQuery) return true;
+    if (dateScoped) return matchDateFilter(p.date);
+    return pMode === 'month' ? p.date.slice(0,7) === ym : true;
+  });
+  document.getElementById('pzList').innerHTML = pzFiltered.length ? pzFiltered.map(p => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(p.product)} (${p.qty} szt.) <span class="badge ${p.status==='otwarte'?'badge-amber':'badge-green'}">${p.status==='otwarte'?'Otwarte':'Zamknięte'}</span></div><div class="item-meta">${p.date} • ${esc(p.supplier||'—')} • ${fmt(p.unitCost)}/szt.</div></div><div class="item-right"><div style="font-weight:800">${fmt(p.total)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditPZ('${p.id}')">✏️</button>${p.status==='otwarte'&&!p.stockAdded?`<button class="btn btn-green btn-sm" onclick="receivePZ('${p.id}')">✅ Przyjmij</button>`:`<button class="btn btn-ghost btn-sm" onclick="togglePZStatus('${p.id}')">${p.status==='otwarte'?'Zamknij':'Cofnij'}</button>`}<button class="btn btn-danger btn-sm" onclick="deletePZ('${p.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak PZ.</div>';
+
+  // MAGAZYN
+  document.getElementById('stockCapitalBadge').textContent = `Kapitał FIFO: ${fmt(stockCapital)}`;
+  const stQuery = (document.getElementById('stockSearchQuery')?.value || '').trim().toLowerCase(), onlyStale = !!state.ui.stockOnlyStale14d;
+  const staleItems = state.stock.filter(s => getStockAgingInfo(s).isStale14);
+  document.getElementById('stockStaleFilterBtn')?.classList.toggle('btn-warn', onlyStale);
+  document.getElementById('stockAgingStrip').innerHTML = `<div class="kpi-box clickable" onclick="toggleStockStaleFilter()"><div class="kpi-label">Bez sprzedaży &gt;14 dni</div><div class="kpi-val ${staleItems.length?'warn':'pos'}">${staleItems.length}</div></div><div class="kpi-box"><div class="kpi-label">Kapitał w zalegających</div><div class="kpi-val">${fmt(staleItems.reduce((a,s)=>a+getStockValue(s),0))}</div></div>`;
+  const stockFiltered = state.stock.filter(s => (!stQuery || `${s.name} ${s.sku}`.toLowerCase().includes(stQuery)) && (!onlyStale || getStockAgingInfo(s).isStale14));
+  document.getElementById('stockList').innerHTML = stockFiltered.length ? stockFiltered.map(s => {
+    const qty = getStockQty(s), val = getStockValue(s), low = Number(s.low ?? 1), age = getStockAgingInfo(s);
+    return `<div class="item-row"><div class="item-main"><div class="item-title">${esc(s.name)} <span class="badge">Próg: ${low}</span> ${qty>0&&age.isStale14?`<span class="badge badge-red">${age.daysSinceSale===null?'Nigdy':age.daysSinceSale+' dni'}</span>`:''}</div><div class="item-meta">Śr. koszt: ${fmt(qty>0?val/qty:0)}</div></div><div class="item-right"><div style="display:flex;gap:5px;align-items:center;"><span class="badge ${qty===0?'badge-red':qty<=low?'badge-amber':'badge-green'}">${qty} szt.</span><button class="btn btn-ghost btn-sm" onclick="renameStock('${s.id}')">Nazwa</button><button class="btn btn-ghost btn-sm" onclick="editStockLow('${s.id}')">Próg</button><button class="btn btn-ghost btn-sm" onclick="adjustStock('${s.id}',-1)">-1</button><button class="btn btn-ghost btn-sm" onclick="adjustStock('${s.id}',1)">+1</button><button class="btn btn-danger btn-sm" onclick="deleteStock('${s.id}')">×</button></div></div></div>`;
+  }).join('') : '<div class="empty">Magazyn jest pusty.</div>';
+
+  renderReturns();
+
+  const cMode = state.ui.modes.costs;
+  const costsFiltered = state.costs.filter(c => dateScoped ? matchDateFilter(c.date) : (cMode === 'month' ? c.date.slice(0,7) === ym : true));
+  document.getElementById('costsList').innerHTML = costsFiltered.length ? costsFiltered.map(c => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(c.cat)}</div><div class="item-meta">${c.date}${c.desc?` • ${esc(c.desc)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(c.amount)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditCost('${c.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteCost('${c.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak kosztów.</div>';
+
+  const invFiltered = getFilteredInvoices();
+  document.getElementById('invoicesList').innerHTML = invFiltered.length ? invFiltered.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(s.saleCode||s.id)}')">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.fvSent?'badge-green':'badge-amber'}">${s.fvSent?'Wysłana':'Do wysłania'}</span></div><div class="item-meta">${s.date} • NIP: ${esc(s.nip||'brak')}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-sm ${s.fvSent?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','fvSent')">${s.fvSent?'Cofnij':'Wyślij'}</button><button class="btn btn-danger btn-sm" onclick="deleteInvoice('${s.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak faktur.</div>';
+
+  const codAll = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && matchDateFilter(s.date));
+  document.getElementById('codList').innerHTML = codAll.length ? codAll.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.codDone?'badge-green':'badge-red'}">${s.codDone?'Odebrane':'Oczekuje'}</span></div><div class="item-meta">${s.date} • ${esc(s.channel)}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><button class="btn btn-sm ${s.codDone?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','codDone')">${s.codDone?'Cofnij':'Odebrane'}</button></div></div>`).join('') : '<div class="empty">Brak COD+FV.</div>';
+
+  const oStatusFilter = state.ui.orderStatusFilter || 'all', oShipFilter = state.ui.orderShipFilter || 'all';
+  document.querySelectorAll('#ordersStatusPills button').forEach(b => b.classList.toggle('active', b.dataset.ostatus === oStatusFilter));
+  document.querySelectorAll('#ordersShipPills button').forEach(b => b.classList.toggle('active', b.dataset.oship === oShipFilter));
+  const notesFiltered = state.notes.filter(n => matchDateFilter(n.date) && (oStatusFilter==='all'||(n.orderStatus||'new')===oStatusFilter) && (oShipFilter==='all'||(oShipFilter==='dated'&&n.shipDate)||(oShipFilter==='asap'&&!n.shipDate)));
+  document.getElementById('notesList').innerHTML = notesFiltered.length ? notesFiltered.map(n => `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`).join('') : '<div class="empty">Brak zamówień.</div>';
+
+  const issuesFiltered = state.issues.filter(i => matchDateFilter(i.date));
+  document.getElementById('issuesList').innerHTML = issuesFiltered.length ? issuesFiltered.map(i => `<div class="item-row"><div class="item-main"><div class="item-title" style="${i.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(i.title)}</div><div class="item-meta">${i.date}</div></div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="toggleIssue('${i.id}')">${i.done?'Otwórz':'OK'}</button><button class="btn btn-danger btn-sm" onclick="deleteIssue('${i.id}')">Usuń</button></div></div>`).join('') : '<div class="empty">Brak spraw.</div>';
+}
+
+function renderReturns() {
+  const ym = state.ui.month, rMode = state.ui.modes.returns, dateScoped = hasActiveDateFilter(), showCross = document.getElementById('retShowCross').checked;
+  const sel = document.getElementById('rSaleLink'), prevVal = sel.value;
+  sel.innerHTML = `<option value="">— brak powiązania —</option>` + state.sales.filter(s => !getSaleReturnSummary(s).isFull).slice(0, 120).map(s => `<option value="${s.id}">#${esc(s.saleCode||s.id)} • ${s.date} • ${esc(s.product)} • ${fmt(s.price)}</option>`).join('');
+  sel.value = prevVal;
+  const raStockSel = document.getElementById('raStockLink'), prevRa = raStockSel.value;
+  raStockSel.innerHTML = `<option value="">— wpisz ręcznie —</option>` + state.stock.map(s => `<option value="${s.id}">${esc(s.name)} (${getStockQty(s)} szt.)</option>`).join('');
+  raStockSel.value = prevRa;
+
+  const list = state.returns.filter(r => {
+    const acc = getReturnAccountingDate(r);
+    if (dateScoped) return matchDateFilter(r.date) || matchDateFilter(acc);
+    if (rMode === 'month') return r.date.slice(0,7)===ym || acc.slice(0,7)===ym || (showCross && r.status==='otwarte');
+    return true;
+  });
+  document.getElementById('clientReturnsList').innerHTML = list.length ? list.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.product)} (${r.qty} szt.) <span class="badge ${r.status==='otwarte'?'badge-amber':'badge-blue'}">${r.status==='otwarte'?'Otwarty':'Rozliczony'}</span></div><div class="item-meta">${r.date}${r.settledDate?` • Rozl.: ${r.settledDate}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.restock?`<button class="btn btn-green btn-sm" onclick="restockClientReturn('${r.id}')">📦 Wrócił</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleClientReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="toggleReturnStatus('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteClientReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów klientów.</div>';
+
+  const allegroFiltered = state.allegroReturns.filter(r => matchDateFilter(r.date) || matchDateFilter(getReturnAccountingDate(r)));
+  document.getElementById('allegroReturnsList').innerHTML = allegroFiltered.length ? allegroFiltered.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.desc)} (${r.qty||1} szt.)</div><div class="item-meta">${r.date}</div></div><div class="item-right"><div class="pos" style="font-weight:800">+${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.stockDeducted?`<button class="btn btn-green btn-sm" onclick="deductAllegroReturnStock('${r.id}')">📦 Zdejmij</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleAllegroReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="reopenAllegroReturn('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteAllegroReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów do dostawcy.</div>';
+}
+
+/* ---------- CSV MULTI-FILTER EXPORT ---------- */
+function openCsvExportModal() {
+  const ym = state.ui.month || currentMonthISO();
+  const scopeSel = document.getElementById('csvScope');
+  if (hasActiveDateFilter()) {
+    if (state.ui.dateExact) { scopeSel.value = 'day'; document.getElementById('csvDayInput').value = state.ui.dateExact; }
+    else { scopeSel.value = 'range'; document.getElementById('csvFromInput').value = state.ui.dateFrom || ''; document.getElementById('csvToInput').value = state.ui.dateTo || ''; }
+  } else {
+    scopeSel.value = 'month';
+  }
+  document.getElementById('csvMonthInput').value = ym;
+  if (!document.getElementById('csvDayInput').value) document.getElementById('csvDayInput').value = todayISO();
+  onCsvScopeChange();
+  document.getElementById('csvModal').classList.add('open');
+}
+function closeCsvModal() { document.getElementById('csvModal').classList.remove('open'); }
+function onCsvScopeChange() {
+  const s = document.getElementById('csvScope').value;
+  document.getElementById('csvMonthWrap').style.display = s === 'month' ? 'block' : 'none';
+  document.getElementById('csvRangeWrap').style.display = s === 'range' ? 'grid' : 'none';
+  document.getElementById('csvDayWrap').style.display = s === 'day' ? 'block' : 'none';
+}
+function confirmExportCSV() {
+  const scope = document.getElementById('csvScope').value;
+  const filter = {
+    scope,
+    month: document.getElementById('csvMonthInput').value || state.ui.month || currentMonthISO(),
+    from: document.getElementById('csvFromInput').value || '',
+    to: document.getElementById('csvToInput').value || '',
+    day: document.getElementById('csvDayInput').value || todayISO()
+  };
+  const label = scope === 'all' ? 'wszystkie-dane' : scope === 'day' ? filter.day : scope === 'range' ? `${filter.from || 'start'}_do_${filter.to || 'koniec'}` : filter.month;
+  downloadFile(buildAuditCSV(filter), `raport-audytowy-${label}.csv`, 'text/csv;charset=utf-8;');
+  closeCsvModal();
+}
+
+function downloadFile(content, filename, mime) {
+  const blob = new Blob([content], { type: mime }), url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = filename; a.style.display = 'none'; document.body.appendChild(a); a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+}
+function exportJSON() { downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${todayISO()}.json`, 'application/json'); }
+function importJSON(event) {
+  const file = event.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = JSON.parse(e.target.result), def = defaultState();
+      pushUndo(); state = { ...def, ...parsed, ui: { ...def.ui, ...(parsed.ui || {}) } };
+      normalizeStockLots(state.stock); ensureSaleCodes(state.sales); saveState(); renderAll(); showMsg('Dane zaimportowane.');
+    } catch { showMsg('Nieprawidłowy plik JSON.'); }
+  };
+  reader.readAsText(file); event.target.value = '';
+}
+
+function buildAuditCSV(filter) {
+  ensureSaleCodes(state.sales);
+  const k = calcMetricsForFilter(filter);
+  const num = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+  const pct = v => (Number(v) || 0).toFixed(1).replace('.', ',') + '%';
+  const lines = [];
+  const pushSection = (title, headers, rows) => {
+    lines.push(`"=== ${title} ==="`);
+    lines.push(headers.map(h => `"${String(h ?? '').replace(/"/g,'""')}"`).join(';'));
+    rows.forEach(r => lines.push(r.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')));
+    lines.push('');
+  };
+  const scopeDesc = filter.scope === 'all' ? 'Wszystkie dane' : filter.scope === 'day' ? `Dzien: ${filter.day}` : filter.scope === 'range' ? `Zakres: ${filter.from || '-'} do ${filter.to || '-'}` : `Miesiac: ${filter.month}`;
+  pushSection('PODSUMOWANIE (KSIEGOWOSC VS ANALIZA)', ['Zakres', scopeDesc], [
+    ['Sprzedaz brutto (ks.)', num(k.grossRev)],
+    ['Zwroty klientow (rozliczone)', num(-k.retOut)],
+    ['Przychod netto (ks.)', num(k.netRev)],
+    ['Zakupy PZ (ks.)', num(k.pzTotal)],
+    ['Koszty stale (ks. & an.)', num(k.fixedCosts)],
+    ['Zwroty do dostawcy', num(-k.allegroCostCredit)],
+    ['Koszty razem (ks.)', num(k.totalCosts)],
+    ['Zysk netto (ks.)', num(k.netProfit)],
+    ['Potracenia wysylka/OLX (an.)', num(-k.deductionsTotal)],
+    ['COGS FIFO (an.)', num(k.cogs)],
+    ['Zysk netto (an.)', num(k.netProfitAnal)],
+    ['Marza (an.)', pct(k.marginAnal)]
+  ]);
+  pushSection('SPRZEDAZ', ['ID', 'Data', 'Kanal', 'Produkt', 'Ilosc', 'Brutto (ks.)', 'Potracenia (an.)', 'COGS (an.)', 'Platnosc', 'NIP'],
+    state.sales.filter(s => matchExportFilter(s.date, filter)).map(s => [s.saleCode||s.id, s.date, s.channel, s.product, s.qty, num(s.price), num(getSaleAnalytics(s).totalDeduction), num(s.cogs), s.payment, s.nip||''])
+  );
+  pushSection('ZAKUPY PZ', ['Data', 'Dostawca', 'Produkt', 'Ilosc', 'Suma', 'Status'],
+    state.pz.filter(p => matchExportFilter(p.date, filter)).map(p => [p.date, p.supplier||'', p.product, p.qty, num(p.total), p.status])
+  );
+  pushSection('KOSZTY', ['Data', 'Kategoria', 'Kwota', 'Opis'],
+    state.costs.filter(c => matchExportFilter(c.date, filter)).map(c => [c.date, c.cat, num(c.amount), c.desc||''])
+  );
+  return '\uFEFF' + lines.join('\n');
+}
+
+function getFilteredInvoices() {
+  const mode = state.ui.modes.invoices || 'month', ym = state.ui.month, dateScoped = hasActiveDateFilter();
+  return state.sales.filter(s => isInvoiceReadyForQueue(s) && (!dateScoped || matchDateFilter(s.date)) && (mode === 'month' ? (s.date||'').slice(0,7) === ym : true));
+}
+function copyInvoicesForAccountant() {
+  const list = getFilteredInvoices();
+  if (!list.length) return showMsg('Brak faktur.');
+  const text = list.map(s => `${s.date} | #${s.saleCode||s.id} | ${s.product} | ${fmt(s.price)} | NIP: ${s.nip||'brak'} | ${s.fvSent?'WYSŁANA':'DO WYSŁANIA'}`).join('\n');
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showMsg(`Skopiowano ${list.length} FV.`));
+}
+function resetAllData() { showConfirm('Wyczyścić WSZYSTKIE dane?', () => { pushUndo(); state = defaultState(); saveState(); renderAll(); }); }
+
+/* ---------- CLOUD SYNC (SUPABASE) ---------- */
+const CLOUD_CFG = {
+  url: 'https://cqlvxspcjcpylxlavewr.supabase.co',
+  anonKey: 'sb_publishable_H1c9oA3jelZvZtF3JCvITg_zyRUrXh1',
+  enabled: true
+};
+const AUTH_KEY = 'flipmanager_v3_auth';
+let syncTimer = null;
+let isSyncing = false;
+
+function getAuthSession() {
+  try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { return null; }
+}
+function setAuthSession(s) {
+  if (s) localStorage.setItem(AUTH_KEY, JSON.stringify(s));
+  else localStorage.removeItem(AUTH_KEY);
+  syncAuthBlur();
+}
+function setSyncBadge(text, cls = '') {
+  const el = document.getElementById('syncBadge');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `badge ${cls}`.trim();
+}
+function syncAuthBlur() {
+  const session = getAuthSession();
+  const locked = !!(CLOUD_CFG.enabled && CLOUD_CFG.url && CLOUD_CFG.anonKey && !session?.access_token);
+  document.body.classList.toggle('auth-locked', locked);
+}
+
+function openCloudAuthModal() {
+  const session = getAuthSession();
+  const statusEl = document.getElementById('cloudAuthStatus');
+  const emailEl = document.getElementById('cloudEmail');
+  const passEl = document.getElementById('cloudPassword');
+  const logoutBtn = document.getElementById('cloudLogoutBtn');
+  const closeBtn = document.querySelector('#cloudAuthModal .btn-ghost');
+  if (passEl) passEl.value = '';
+  if (session?.email) {
+    if (statusEl) statusEl.textContent = `Zalogowano jako: ${session.email}`;
+    if (emailEl) emailEl.value = session.email;
+    if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+    if (closeBtn) closeBtn.style.display = 'inline-flex';
+  } else {
+    if (statusEl) statusEl.textContent = CLOUD_CFG.enabled && CLOUD_CFG.url ? 'Zaloguj się, aby uzyskać dostęp do panelu i chmury.' : 'Najpierw wpisz url, anonKey oraz enabled: true w CLOUD_CFG.';
+    if (logoutBtn) logoutBtn.style.display = 'none';
+    if (closeBtn) closeBtn.style.display = 'none';
+  }
+  syncAuthBlur();
+  document.getElementById('cloudAuthModal')?.classList.add('open');
+}
+function closeCloudAuthModal() {
+  const session = getAuthSession();
+  if (!session?.access_token && CLOUD_CFG.enabled) return;
+  document.getElementById('cloudAuthModal')?.classList.remove('open');
+  syncAuthBlur();
+}
+async function submitCloudLogin() {
+  const email = (document.getElementById('cloudEmail')?.value || '').trim();
+  const password = document.getElementById('cloudPassword')?.value || '';
+  if (!CLOUD_CFG.enabled || !CLOUD_CFG.url || !CLOUD_CFG.anonKey) {
+    return showMsg('Uzupełnij CLOUD_CFG (url, anonKey oraz enabled: true) w pliku index.html.');
+  }
+  if (!email || !password) return showMsg('Podaj e-mail i hasło.');
+  try {
+    setSyncBadge('🔐 Logowanie...', 'badge-blue');
+    await signInCloud(email, password);
+    closeCloudAuthModal();
+    await syncCloudNow(false);
+  } catch (e) {
+    setSyncBadge('⚠️ Błąd', 'badge-red');
+    showMsg(`Nie udało się zalogować: ${e.message}`, 'Błąd logowania');
+  }
+}
+function logoutCloud() {
+  setAuthSession(null);
+  setSyncBadge('🔐 Wylog.', 'badge-amber');
+  openCloudAuthModal();
+  showMsg('Wylogowano z chmury. Dane lokalne w przeglądarce zostały zachowane.');
+}
+async function cloudRequest(path, method = 'GET', body = null, token = null) {
+  const baseUrl = String(CLOUD_CFG.url || '').replace(/\/+$/, '');
+  const headers = {
+    'apikey': CLOUD_CFG.anonKey,
+    'Content-Type': 'application/json'
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.msg || data.message || data.error_description || `HTTP ${res.status}`);
+  return data;
+}
+async function signInCloud(email, password) {
+  const data = await cloudRequest('/auth/v1/token?grant_type=password', 'POST', { email, password });
+  const session = {
+    access_token: data.access_token,
+    user_id: data.user?.id,
+    email: data.user?.email || email
+  };
+  setAuthSession(session);
+  return session;
+}
+function scheduleCloudPush() {
+  if (!CLOUD_CFG.enabled || !CLOUD_CFG.url || !CLOUD_CFG.anonKey) return;
+  const session = getAuthSession();
+  if (!session?.access_token) return;
+  clearTimeout(syncTimer);
+  setSyncBadge('☁️ Zapis...', 'badge-amber');
+  syncTimer = setTimeout(() => syncCloudNow(true), 800);
+}
+async function syncCloudNow(silent = false) {
+  if (!CLOUD_CFG.enabled || !CLOUD_CFG.url || !CLOUD_CFG.anonKey) {
+    setSyncBadge('☁️ Lokalnie');
+    if (!silent) showMsg('Uzupełnij CLOUD_CFG (url, anonKey, enabled: true), aby włączyć synchronizację.');
+    return;
+  }
+  const session = getAuthSession();
+  if (!session?.access_token) {
+    setSyncBadge('🔐 Zaloguj', 'badge-amber');
+    if (!silent) openCloudAuthModal();
+    return;
+  }
+  if (isSyncing) return;
+  isSyncing = true;
+  try {
+    setSyncBadge('🔄 Sync...', 'badge-blue');
+    const rows = await cloudRequest(
+      `/rest/v1/app_state?user_id=eq.${encodeURIComponent(session.user_id)}&select=payload,updated_at`,
+      'GET', null, session.access_token
+    );
+    const remote = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    const localUpdated = Number(state._updatedAt) || 0;
+    const remoteUpdated = remote?.updated_at ? Date.parse(remote.updated_at) : 0;
+
+    if (remote && remoteUpdated > localUpdated) {
+      const def = defaultState();
+      state = {
+        ...def,
+        ...remote.payload,
+        ui: { ...def.ui, ...(remote.payload?.ui || {}), modes: { ...def.ui.modes, ...(remote.payload?.ui?.modes || {}) } },
+        _updatedAt: remoteUpdated
+      };
+      normalizeStockLots(state.stock);
+      ensureSaleCodes(state.sales);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+    } else {
+      const nowIso = new Date().toISOString();
+      state._updatedAt = Date.parse(nowIso);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const headersExtra = { 'Prefer': 'resolution=merge-duplicates,return=minimal' };
+      const baseUrl = String(CLOUD_CFG.url || '').replace(/\/+$/, '');
+      const res = await fetch(`${baseUrl}/rest/v1/app_state?on_conflict=user_id`, {
+        method: 'POST',
+        headers: {
+          'apikey': CLOUD_CFG.anonKey,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+          ...headersExtra
+        },
+        body: JSON.stringify([{ user_id: session.user_id, payload: state, updated_at: nowIso }])
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || errData.msg || `HTTP ${res.status}`);
+      }
+    }
+    setSyncBadge('☁️ Zsynchron.', 'badge-green');
+    if (!silent) showMsg('Zsynchronizowano z chmurą.');
+  } catch (e) {
+    setSyncBadge('⚠️ Offline', 'badge-red');
+    if (!silent) showMsg(`Błąd synchronizacji: ${e.message}`);
+  } finally {
+    isSyncing = false;
+  }
+}
+
+(function init() {
+  const today = todayISO();
+  ['sDate','pDate','rDate','raDate','cDate'].forEach(id => { const el = document.getElementById(id); if (el && !el.value) el.value = today; });
+  onOrderTypeChange(); onSaleShippingToggle(); renderAll(); syncAuthBlur();
+  if (CLOUD_CFG.enabled && CLOUD_CFG.url && CLOUD_CFG.anonKey) {
+    const s = getAuthSession();
+    if (s?.access_token) {
+      syncCloudNow(true);
+    } else {
+      setSyncBadge('🔐 Zaloguj', 'badge-amber');
+      openCloudAuthModal();
+    }
+  }
+})();
+</script>
+</body>
+</html>

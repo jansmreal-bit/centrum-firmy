@@ -255,7 +255,6 @@
   .close-box .lbl { color: var(--muted); font-size: 0.68rem; text-transform: uppercase; }
   .close-box .num { font-size: 1.1rem; font-weight: 800; margin-top: 2px; }
 
-  /* Blur tła aplikacji, gdy użytkownik nie jest zalogowany do chmury */
   body.auth-locked header,
   body.auth-locked main,
   body.auth-locked nav.tabs {
@@ -269,7 +268,6 @@
     -webkit-backdrop-filter: blur(12px);
     background: rgba(5, 8, 14, 0.78);
   }
-
 </style>
 </head>
 <body>
@@ -284,7 +282,8 @@
       <span class="badge" id="syncBadge">☁️ Lokalnie</span>
       <button class="btn btn-ghost btn-sm" onclick="syncCloudNow()" title="Synchronizuj z chmurą">🔄 Sync</button>
       <button class="btn btn-ghost btn-sm" onclick="openCloudAuthModal()" title="Logowanie do chmury">🔐 Konto</button>
-      <button class="btn btn-ghost btn-sm" onclick="undo()" title="Cofnij ostatnią zmianę">↩️ Cofnij</button>
+      <button class="btn btn-ghost btn-sm" id="undoBtn" onclick="undo()" title="Cofnij ostatnią zmianę">↩️ Cofnij</button>
+      <button class="btn btn-ghost btn-sm" id="redoBtn" onclick="redo()" title="Ponów cofniętą zmianę">↪️ Ponów</button>
       <button class="btn btn-ghost btn-sm" onclick="exportJSON()">📦 JSON</button>
       <button class="btn btn-ghost btn-sm" onclick="openCsvExportModal()">📄 CSV</button>
       <button class="btn btn-warn btn-sm" onclick="openCloseMonthModal()" title="Pobierz CSV + JSON i wyczyść zamknięte pozycje z miesiąca">🧹 Zamknij mies.</button>
@@ -707,7 +706,7 @@
       <h3>1. Księgowość vs Analiza</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
         Księgowość obejmuje kwoty brutto sprzedaży (minus rozliczone zwroty), PZ, koszty stałe oraz rozliczone zwroty do dostawcy.
-        Analiza uwzględnia dodatkowo potrącenia (wysyłka / prowizja OLX) oraz COGS.
+        Analiza uwzględnia potrącenia (wysyłka / prowizja OLX) w przychodzie analitycznym oraz COGS FIFO.
       </p>
     </div>
     <div class="card">
@@ -826,6 +825,7 @@
 <script>
 const STORAGE_KEY = 'flipmanager_v3_data';
 const UNDO_KEY = 'flipmanager_v3_undo';
+const REDO_KEY = 'flipmanager_v3_redo';
 
 function showMsg(msg, title = 'Informacja') {
   document.getElementById('msgModalTitle').textContent = title;
@@ -974,29 +974,55 @@ function loadState() {
     return merged;
   } catch { return defaultState(); }
 }
-function pushUndo() {
-  try {
-    const stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]');
-    stack.push(JSON.stringify(state));
-    if (stack.length > 8) stack.shift();
-    localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
-  } catch {}
+function getStack(key) {
+  try { const arr = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(arr) ? arr : []; } catch { return []; }
+}
+function setStack(key, arr) {
+  try { localStorage.setItem(key, JSON.stringify(arr.slice(-12))); } catch {}
+}
+function syncHistoryButtons() {
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+  const uLen = getStack(UNDO_KEY).length;
+  const rLen = getStack(REDO_KEY).length;
+  if (undoBtn) undoBtn.disabled = uLen === 0;
+  if (redoBtn) redoBtn.disabled = rLen === 0;
+}
+function pushUndo(clearRedo = true) {
+  const stack = getStack(UNDO_KEY);
+  stack.push(JSON.stringify(state));
+  setStack(UNDO_KEY, stack);
+  if (clearRedo) setStack(REDO_KEY, []);
+  syncHistoryButtons();
 }
 function saveState() {
   ensureSaleCodes(state.sales);
   state._updatedAt = Date.now();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  syncHistoryButtons();
   scheduleCloudPush();
 }
 function undo() {
-  try {
-    const stack = JSON.parse(localStorage.getItem(UNDO_KEY) || '[]');
-    if (!stack.length) return showMsg('Brak operacji do cofnięcia.');
-    state = JSON.parse(stack.pop());
-    normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
-    localStorage.setItem(UNDO_KEY, JSON.stringify(stack));
-    saveState(); renderAll();
-  } catch { showMsg('Nie udało się cofnąć zmiany.'); }
+  const stack = getStack(UNDO_KEY);
+  if (!stack.length) return showMsg('Brak operacji do cofnięcia.');
+  const redoStack = getStack(REDO_KEY);
+  redoStack.push(JSON.stringify(state));
+  setStack(REDO_KEY, redoStack);
+  state = JSON.parse(stack.pop());
+  setStack(UNDO_KEY, stack);
+  normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
+  saveState(); renderAll();
+}
+function redo() {
+  const redoStack = getStack(REDO_KEY);
+  if (!redoStack.length) return showMsg('Brak operacji do ponowienia.');
+  const undoStack = getStack(UNDO_KEY);
+  undoStack.push(JSON.stringify(state));
+  setStack(UNDO_KEY, undoStack);
+  state = JSON.parse(redoStack.pop());
+  setStack(REDO_KEY, redoStack);
+  normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
+  saveState(); renderAll();
 }
 
 function switchTab(tab) {
@@ -1603,7 +1629,7 @@ function deleteIssue(id) { pushUndo(); state.issues = state.issues.filter(x => x
 
 function getReturnAccountingDate(r) { return r.status === 'zamkniete' ? (r.settledDate || r.date || '') : (r.date || ''); }
 
-/* ---------- CLOSE MONTH (EXPORT + CLEAN CLOSED ITEMS, NO ARCHIVE) ---------- */
+/* ---------- CLOSE MONTH ---------- */
 function buildCloseMonthPreview(ym) {
   const salesToRemove = state.sales.filter(s => (s.date || '').slice(0,7) === ym && !(isInvoiceReadyForQueue(s) && !s.fvSent) && !(s.payment === 'pobranie' && s.reqFv && !s.codDone));
   const pzToRemove = state.pz.filter(p => (p.date || '').slice(0,7) === ym && p.status !== 'otwarte');
@@ -1658,7 +1684,7 @@ function confirmCloseMonth() {
   showMsg(`Miesiąc ${ym} zamknięty. Pobrano CSV i JSON oraz usunięto zamknięte pozycje.`);
 }
 
-/* ---------- UNIFIED FILTER BARS (NO ARCHIVE) ---------- */
+/* ---------- UNIFIED FILTER BARS ---------- */
 function renderFilterBar(section) {
   const el = document.getElementById('filter-' + section); if (!el) return;
   const mode = state.ui.modes[section] === 'all' ? 'all' : 'month', m = state.ui.month;
@@ -1743,8 +1769,8 @@ function calcMetricsForFilter(filter) {
     channels[ch].profitAnal += an.netRevenue - (Number(s.cogs) || 0); channels[ch].orders += 1; channels[ch].deductions += an.totalDeduction;
   });
   const deductionsTotal = shippingTotal + olxFeeTotal;
-  const netRevAnal = Math.max(0, analSalesRev - retOut);
-  const totalCostsAnal = Math.max(0, cogs + fixedCosts + deductionsTotal - allegroCostCredit);
+  const netRevAnal = analSalesRev - retOut;
+  const totalCostsAnal = Math.max(0, cogs + fixedCosts - allegroCostCredit);
   const netProfitAnal = netRevAnal - totalCostsAnal;
   const marginAnal = netRevAnal > 0 ? (netProfitAnal / netRevAnal) * 100 : 0;
 
@@ -1767,7 +1793,7 @@ function renderSummaryStripHTML(k, mode = 'accounting') {
   if (mode === 'analytics') {
     return `
       <div class="kpi-box"><div class="kpi-label">Przychód po potrąceniach</div><div class="kpi-val info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
-      <div class="kpi-box"><div class="kpi-label">COGS + stałe + potrąc.</div><div class="kpi-val">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">COGS + stałe (bez dubla)</div><div class="kpi-val">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
       <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div></div>
       <div class="kpi-box"><div class="kpi-label">Marża (analiza)</div><div class="kpi-val ${k.marginAnal>=0?'pos':'neg'}">${fmtPct(k.marginAnal)}</div></div>`;
   }
@@ -1790,7 +1816,7 @@ function renderChannelsHTML(channels) {
 
 /* ---------- RENDER ALL ---------- */
 function renderAll() {
-  ensureSaleCodes(state.sales); syncClearButtons();
+  ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons();
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
@@ -1813,7 +1839,7 @@ function renderAll() {
     <div class="kpi-box"><div class="kpi-label">Zysk (księgowość)</div><div class="kpi-val lg ${k.netProfit>=0?'pos':'neg'}">${fmt(k.netProfit)}</div><div class="kpi-sub">bez COGS i potrąceń</div></div>`;
   document.getElementById('dashAnalyticsGrid').innerHTML = `
     <div class="kpi-box"><div class="kpi-label">Przychód po potrąc. (an.)</div><div class="kpi-val lg info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
-    <div class="kpi-box"><div class="kpi-label">COGS + stałe + potrąc.</div><div class="kpi-val lg warn">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">COGS + stałe (an.)</div><div class="kpi-val lg warn">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)} • Stałe: ${fmt(k.fixedCosts)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val lg ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div><div class="kpi-sub">marża: ${fmtPct(k.marginAnal)}</div></div>`;
 
   renderDailyRevenueCard(ym);
@@ -2055,7 +2081,7 @@ function copyInvoicesForAccountant() {
 }
 function resetAllData() { showConfirm('Wyczyścić WSZYSTKIE dane?', () => { pushUndo(); state = defaultState(); saveState(); renderAll(); }); }
 
-/* ---------- CLOUD SYNC (SUPABASE) ---------- */
+/* ---------- CLOUD SYNC (SUPABASE + AUTO REFRESH) ---------- */
 const CLOUD_CFG = {
   url: 'https://cqlvxspcjcpylxlavewr.supabase.co',
   anonKey: 'sb_publishable_H1c9oA3jelZvZtF3JCvITg_zyRUrXh1',
@@ -2155,8 +2181,22 @@ async function signInCloud(email, password) {
   const data = await cloudRequest('/auth/v1/token?grant_type=password', 'POST', { email, password });
   const session = {
     access_token: data.access_token,
+    refresh_token: data.refresh_token || '',
     user_id: data.user?.id,
     email: data.user?.email || email
+  };
+  setAuthSession(session);
+  return session;
+}
+async function refreshCloudSession() {
+  const current = getAuthSession();
+  if (!current?.refresh_token) return null;
+  const data = await cloudRequest('/auth/v1/token?grant_type=refresh_token', 'POST', { refresh_token: current.refresh_token });
+  const session = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || current.refresh_token,
+    user_id: data.user?.id || current.user_id,
+    email: data.user?.email || current.email
   };
   setAuthSession(session);
   return session;
@@ -2169,19 +2209,19 @@ function scheduleCloudPush() {
   setSyncBadge('☁️ Zapis...', 'badge-amber');
   syncTimer = setTimeout(() => syncCloudNow(true), 800);
 }
-async function syncCloudNow(silent = false) {
+async function syncCloudNow(silent = false, retried = false) {
   if (!CLOUD_CFG.enabled || !CLOUD_CFG.url || !CLOUD_CFG.anonKey) {
     setSyncBadge('☁️ Lokalnie');
     if (!silent) showMsg('Uzupełnij CLOUD_CFG (url, anonKey, enabled: true), aby włączyć synchronizację.');
     return;
   }
-  const session = getAuthSession();
+  let session = getAuthSession();
   if (!session?.access_token) {
     setSyncBadge('🔐 Zaloguj', 'badge-amber');
     if (!silent) openCloudAuthModal();
     return;
   }
-  if (isSyncing) return;
+  if (isSyncing && !retried) return;
   isSyncing = true;
   try {
     setSyncBadge('🔄 Sync...', 'badge-blue');
@@ -2209,7 +2249,6 @@ async function syncCloudNow(silent = false) {
       const nowIso = new Date().toISOString();
       state._updatedAt = Date.parse(nowIso);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      const headersExtra = { 'Prefer': 'resolution=merge-duplicates,return=minimal' };
       const baseUrl = String(CLOUD_CFG.url || '').replace(/\/+$/, '');
       const res = await fetch(`${baseUrl}/rest/v1/app_state?on_conflict=user_id`, {
         method: 'POST',
@@ -2217,7 +2256,7 @@ async function syncCloudNow(silent = false) {
           'apikey': CLOUD_CFG.anonKey,
           'Authorization': `Bearer ${session.access_token}`,
           'Content-Type': 'application/json',
-          ...headersExtra
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
         },
         body: JSON.stringify([{ user_id: session.user_id, payload: state, updated_at: nowIso }])
       });
@@ -2229,6 +2268,16 @@ async function syncCloudNow(silent = false) {
     setSyncBadge('☁️ Zsynchron.', 'badge-green');
     if (!silent) showMsg('Zsynchronizowano z chmurą.');
   } catch (e) {
+    const msg = String(e.message || '');
+    if (!retried && /jwt expired/i.test(msg)) {
+      try {
+        const refreshed = await refreshCloudSession();
+        if (refreshed?.access_token) {
+          isSyncing = false;
+          return syncCloudNow(silent, true);
+        }
+      } catch {}
+    }
     setSyncBadge('⚠️ Offline', 'badge-red');
     if (!silent) showMsg(`Błąd synchronizacji: ${e.message}`);
   } finally {
@@ -2239,7 +2288,7 @@ async function syncCloudNow(silent = false) {
 (function init() {
   const today = todayISO();
   ['sDate','pDate','rDate','raDate','cDate'].forEach(id => { const el = document.getElementById(id); if (el && !el.value) el.value = today; });
-  onOrderTypeChange(); onSaleShippingToggle(); renderAll(); syncAuthBlur();
+  onOrderTypeChange(); onSaleShippingToggle(); syncHistoryButtons(); renderAll(); syncAuthBlur();
   if (CLOUD_CFG.enabled && CLOUD_CFG.url && CLOUD_CFG.anonKey) {
     const s = getAuthSession();
     if (s?.access_token) {

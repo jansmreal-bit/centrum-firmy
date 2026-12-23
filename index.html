@@ -1167,7 +1167,7 @@ function renderSaleMarginPreview() {
   `;
 }
 
-function isInvoiceReadyForQueue(sale) { return !!(sale && sale.reqFv && (sale.payment === 'pobranie' ? sale.codDone : true)); }
+function isInvoiceReadyForQueue(sale) { return !!(sale && sale.reqFv && (sale.payment === 'pobranie' ? (sale.codDone && !sale.codReturned) : true)); }
 function deleteInvoice(id) {
   const s = state.sales.find(x => x.id === id); if (!s) return;
   showConfirm(`Usunąć fakturę dla „${s.product}” z kolejki FV?`, () => { pushUndo(); s.hadInvoice = true; s.reqFv = false; s.fvSent = false; saveState(); renderAll(); }, 'Usuń fakturę');
@@ -1344,7 +1344,7 @@ function addSale() {
     purchaseDate: manualPurchaseDate || purchaseDates.join(', '), purchaseDates, cogs,
     unitCost: qty > 0 ? cogs / qty : cogs, usedFifo, deductedStock: !!deductStock, payment, nip, note,
     hasShipping, analyticsMode, shippingCost, netAfterOlxFee, reqFv, hadInvoice: !!reqFv, fvSent: false,
-    codDone: payment !== 'pobranie'
+    codDone: payment !== 'pobranie', codReturned: false
   });
   document.getElementById('sProduct').value = ''; document.getElementById('sPrice').value = ''; document.getElementById('sNip').value = ''; document.getElementById('sNote').value = '';
   document.getElementById('sHasShipping').checked = false; onSaleShippingToggle(); document.getElementById('sReqFv').checked = false;
@@ -1354,9 +1354,71 @@ function toggleSaleFlag(id, key) { const s = state.sales.find(x => x.id === id);
 function deleteSale(id) {
   const s = state.sales.find(x => x.id === id); if (!s) return;
   pushUndo();
-  if (s.deductedStock || s.usedFifo) addLotToStock(s.product, s.qty, s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : 0);
+  if ((s.deductedStock || s.usedFifo) && !s.codReturned) addLotToStock(s.product, s.qty, s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : 0);
   state.sales = state.sales.filter(x => x.id !== id); saveState(); renderAll();
 }
+
+/* ---------- NIEODEBRANE POBRANIE (COD) ---------- */
+function openCodUnclaimedModal(id) {
+  const s = state.sales.find(x => x.id === id); if (!s) return;
+  const code = s.saleCode || s.id;
+  document.getElementById('editModalTitle').textContent = `📦 Nieodebrane pobranie #${code}`;
+  document.getElementById('editModalBody').innerHTML = `
+    <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
+      Sprzedaż <b>${esc(s.product)} (${s.qty} szt.)</b> na kwotę <b>${fmt(s.price)}</b> zostanie oznaczona jako nieodebrana:
+      <br>• towar wróci na Magazyn (FIFO),
+      <br>• powstanie rozliczony zwrot (cofnięty paragon),
+      <br>• sprzedaż zniknie z kolejki FV i oczekujących COD.
+    </p>
+    <div class="grid-2">
+      <div><label class="field">Data zwrotu / cofnięcia paragonu</label><input type="date" id="codRetDate" value="${todayISO()}"></div>
+      <div><label class="field">Koszt powrotu paczki (zł, opcjonalnie)</label><input type="number" step="0.01" min="0" id="codRetShipCost" placeholder="0.00"></div>
+    </div>`;
+  document.getElementById('editModalSaveBtn').onclick = () => {
+    const retDate = document.getElementById('codRetDate')?.value || todayISO();
+    const retShipCost = Math.max(0, Number(document.getElementById('codRetShipCost')?.value) || 0);
+    pushUndo();
+    const unitCost = s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : (Number(s.unitCost) || 0);
+    if (s.deductedStock || s.usedFifo) {
+      addLotToStock(s.product, s.qty, unitCost);
+    }
+    state.returns.unshift({
+      id: uid(),
+      saleId: s.id,
+      saleCode: code,
+      saleDate: s.date || retDate,
+      date: retDate,
+      settledDate: retDate,
+      product: s.product,
+      qty: Number(s.qty) || 1,
+      amount: Number(s.price) || 0,
+      reason: 'Nieodebrane pobranie (cofnięty paragon)',
+      status: 'zamkniete',
+      restock: true,
+      restockUnitCost: unitCost
+    });
+    if (retShipCost > 0) {
+      state.costs.unshift({
+        id: uid(),
+        date: retDate,
+        cat: 'Wysyłka / zwrot COD',
+        amount: retShipCost,
+        desc: `Nieodebrane pobranie #${code} (${s.product})`
+      });
+    }
+    s.codReturned = true;
+    s.codDone = true;
+    if (s.reqFv) s.hadInvoice = true;
+    s.reqFv = false;
+    s.fvSent = false;
+    saveState();
+    closeEditModal();
+    renderAll();
+    showMsg(`Oznaczono #${code} jako nieodebrane. Towar wrócił na magazyn, a zwrot został rozliczony na dzień ${retDate}.`);
+  };
+  document.getElementById('editModal').classList.add('open');
+}
+
 function openEditSale(id) {
   const s = state.sales.find(x => x.id === id); if (!s) return;
   const anMode = s.analyticsMode || 'standard';
@@ -1548,7 +1610,7 @@ function buildCloseMonthPreview(ym) {
   const retToRemove = state.returns.filter(r => getReturnAccountingDate(r).slice(0,7) === ym && r.status !== 'otwarte');
   const costsToRemove = state.costs.filter(c => (c.date || '').slice(0,7) === ym);
 
-  const openCodFv = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone).length;
+  const openCodFv = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && !s.codReturned).length;
   const openFv = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent).length;
   const openReturns = state.returns.filter(r => r.status === 'otwarte').length + state.allegroReturns.filter(r => r.status === 'otwarte').length;
   const openPz = state.pz.filter(p => p.status === 'otwarte').length;
@@ -1734,7 +1796,7 @@ function renderAll() {
   syncSaleSelectors();
 
   const fvQueue = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent && (!dateScoped || matchDateFilter(s.date)));
-  const codQueue = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && (!dateScoped || matchDateFilter(s.date)));
+  const codQueue = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && !s.codReturned && (!dateScoped || matchDateFilter(s.date)));
   const openReturns = state.returns.filter(r => r.status === 'otwarte' && (!dateScoped || matchDateFilter(r.date)));
   const openAllegroReturns = state.allegroReturns.filter(r => r.status === 'otwarte' && (!dateScoped || matchDateFilter(r.date)));
   const overdueReturns = openReturns.filter(r => daysElapsedSince(r.date) >= 15);
@@ -1793,7 +1855,8 @@ function renderAll() {
     <div class="kpi-box"><div class="kpi-label">Po potrąc. − COGS</div><div class="kpi-val ${(salesAnalRev-salesCogs)>=0?'pos':'neg'}">${fmt(salesAnalRev - salesCogs)}</div></div>`;
   document.getElementById('salesList').innerHTML = salesFiltered.length ? salesFiltered.map(s => {
     const an = getSaleAnalytics(s), code = s.saleCode || s.id;
-    return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(code)}')">#${esc(code)}</span> ${esc(s.product)} (${s.qty} szt.) ${s.reqFv?`<span class="badge ${s.fvSent?'badge-green':'badge-amber'}">FV</span>`:''} ${an.totalDeduction>0?`<span class="badge badge-blue">-${fmt(an.totalDeduction)}</span>`:''}</div><div class="item-meta">${s.date} • ${esc(s.channel)} • ${esc(s.payment)}${s.nip?` • NIP: ${esc(s.nip)}`:''}</div></div><div class="item-right"><div class="pos" style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditSale('${s.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Usuń</button></div></div></div>`;
+    const isCodUnclaimedBtn = s.payment === 'pobranie' && !s.codReturned;
+    return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(code)}')">#${esc(code)}</span> ${esc(s.product)} (${s.qty} szt.) ${s.codReturned?`<span class="badge badge-red">Nieodebrane</span>`:''} ${s.reqFv?`<span class="badge ${s.fvSent?'badge-green':'badge-amber'}">FV</span>`:''} ${an.totalDeduction>0?`<span class="badge badge-blue">-${fmt(an.totalDeduction)}</span>`:''}</div><div class="item-meta">${s.date} • ${esc(s.channel)} • ${esc(s.payment)}${s.nip?` • NIP: ${esc(s.nip)}`:''}</div></div><div class="item-right"><div class="pos" style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">${isCodUnclaimedBtn?`<button class="btn btn-warn btn-sm" onclick="openCodUnclaimedModal('${s.id}')">📦 Nieodebrane</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openEditSale('${s.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Usuń</button></div></div></div>`;
   }).join('') : '<div class="empty">Brak sprzedaży.</div>';
 
   // PZ
@@ -1828,8 +1891,8 @@ function renderAll() {
   const invFiltered = getFilteredInvoices();
   document.getElementById('invoicesList').innerHTML = invFiltered.length ? invFiltered.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(s.saleCode||s.id)}')">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.fvSent?'badge-green':'badge-amber'}">${s.fvSent?'Wysłana':'Do wysłania'}</span></div><div class="item-meta">${s.date} • NIP: ${esc(s.nip||'brak')}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-sm ${s.fvSent?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','fvSent')">${s.fvSent?'Cofnij':'Wyślij'}</button><button class="btn btn-danger btn-sm" onclick="deleteInvoice('${s.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak faktur.</div>';
 
-  const codAll = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && matchDateFilter(s.date));
-  document.getElementById('codList').innerHTML = codAll.length ? codAll.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.codDone?'badge-green':'badge-red'}">${s.codDone?'Odebrane':'Oczekuje'}</span></div><div class="item-meta">${s.date} • ${esc(s.channel)}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><button class="btn btn-sm ${s.codDone?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','codDone')">${s.codDone?'Cofnij':'Odebrane'}</button></div></div>`).join('') : '<div class="empty">Brak COD+FV.</div>';
+  const codAll = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codReturned && matchDateFilter(s.date));
+  document.getElementById('codList').innerHTML = codAll.length ? codAll.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.codDone?'badge-green':'badge-red'}">${s.codDone?'Odebrane':'Oczekuje'}</span></div><div class="item-meta">${s.date} • ${esc(s.channel)}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-warn btn-sm" onclick="openCodUnclaimedModal('${s.id}')">📦 Nieodebrane</button><button class="btn btn-sm ${s.codDone?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','codDone')">${s.codDone?'Cofnij':'Odebrane'}</button></div></div></div>`).join('') : '<div class="empty">Brak COD+FV.</div>';
 
   const oStatusFilter = state.ui.orderStatusFilter || 'all', oShipFilter = state.ui.orderShipFilter || 'all';
   document.querySelectorAll('#ordersStatusPills button').forEach(b => b.classList.toggle('active', b.dataset.ostatus === oStatusFilter));
@@ -1856,7 +1919,7 @@ function renderReturns() {
     if (rMode === 'month') return r.date.slice(0,7)===ym || acc.slice(0,7)===ym || (showCross && r.status==='otwarte');
     return true;
   });
-  document.getElementById('clientReturnsList').innerHTML = list.length ? list.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.product)} (${r.qty} szt.) <span class="badge ${r.status==='otwarte'?'badge-amber':'badge-blue'}">${r.status==='otwarte'?'Otwarty':'Rozliczony'}</span></div><div class="item-meta">${r.date}${r.settledDate?` • Rozl.: ${r.settledDate}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.restock?`<button class="btn btn-green btn-sm" onclick="restockClientReturn('${r.id}')">📦 Wrócił</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleClientReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="toggleReturnStatus('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteClientReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów klientów.</div>';
+  document.getElementById('clientReturnsList').innerHTML = list.length ? list.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.product)} (${r.qty} szt.) <span class="badge ${r.status==='otwarte'?'badge-amber':'badge-blue'}">${r.status==='otwarte'?'Otwarty':'Rozliczony'}</span></div><div class="item-meta">${r.date}${r.settledDate?` • Rozl.: ${r.settledDate}`:''}${r.reason?` • ${esc(r.reason)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.restock?`<button class="btn btn-green btn-sm" onclick="restockClientReturn('${r.id}')">📦 Wrócił</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleClientReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="toggleReturnStatus('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteClientReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów klientów.</div>';
 
   const allegroFiltered = state.allegroReturns.filter(r => matchDateFilter(r.date) || matchDateFilter(getReturnAccountingDate(r)));
   document.getElementById('allegroReturnsList').innerHTML = allegroFiltered.length ? allegroFiltered.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.desc)} (${r.qty||1} szt.)</div><div class="item-meta">${r.date}</div></div><div class="item-right"><div class="pos" style="font-weight:800">+${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.stockDeducted?`<button class="btn btn-green btn-sm" onclick="deductAllegroReturnStock('${r.id}')">📦 Zdejmij</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleAllegroReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="reopenAllegroReturn('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteAllegroReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów do dostawcy.</div>';

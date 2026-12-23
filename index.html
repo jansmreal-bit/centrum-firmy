@@ -712,7 +712,7 @@
     <div class="card">
       <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
-        Przycisk <b>CSV</b> pozwala pobrać raport dla miesiąca, zakresu <b>Od–Do</b>, konkretnego dnia lub wszystkich danych.
+        Przycisk <b>CSV</b> pozwala pobrać raport jako bazę zdarzeń (1 plik) lub pakiet 4 plików CSV dla miesiąca, zakresu <b>Od–Do</b>, konkretnego dnia lub wszystkich danych.
         Przed zamknięciem miesiąca pobierany jest CSV i JSON, a zamknięte pozycje z miesiąca są usuwane z listy.
       </p>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
@@ -738,7 +738,7 @@
 <!-- CSV Export Modal -->
 <div class="modal-backdrop" id="csvModal">
   <div class="modal">
-    <h3>📄 Eksport CSV — wybór zakresu</h3>
+    <h3>📄 Eksport CSV — wybór zakresu i formatu</h3>
     <div style="margin-top:10px;">
       <label class="field">Zakres eksportu</label>
       <select id="csvScope" onchange="onCsvScopeChange()">
@@ -746,6 +746,13 @@
         <option value="range">Zakres dat (Od–Do)</option>
         <option value="day">Konkretny dzień</option>
         <option value="all">Wszystkie dane</option>
+      </select>
+    </div>
+    <div style="margin-top:10px;">
+      <label class="field">Format bazy CSV</label>
+      <select id="csvFormat">
+        <option value="ledger">1 plik — Baza zdarzeń (Ledger, idealny do Pivot/SQL)</option>
+        <option value="bundle">Pakiet 4 CSV (Baza + Produkty KPI + Magazyn + Suma)</option>
       </select>
     </div>
     <div id="csvMonthWrap" style="margin-top:10px;">
@@ -1672,7 +1679,7 @@ function confirmCloseMonth() {
   const p = buildCloseMonthPreview(ym);
   pushUndo();
   const filter = { scope: 'month', month: ym };
-  downloadFile(buildAuditCSV(filter), `raport-audytowy-${ym}.csv`, 'text/csv;charset=utf-8;');
+  downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${ym}.csv`, 'text/csv;charset=utf-8;');
   setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 250);
 
   state.sales = state.sales.filter(s => !p.salesIds.has(s.id));
@@ -1951,7 +1958,149 @@ function renderReturns() {
   document.getElementById('allegroReturnsList').innerHTML = allegroFiltered.length ? allegroFiltered.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.desc)} (${r.qty||1} szt.)</div><div class="item-meta">${r.date}</div></div><div class="item-right"><div class="pos" style="font-weight:800">+${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.stockDeducted?`<button class="btn btn-green btn-sm" onclick="deductAllegroReturnStock('${r.id}')">📦 Zdejmij</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleAllegroReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="reopenAllegroReturn('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteAllegroReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów do dostawcy.</div>';
 }
 
-/* ---------- CSV MULTI-FILTER EXPORT ---------- */
+/* ---------- CSV MULTI-FILTER EXPORT & LEDGER DB ---------- */
+function csvCell(v) {
+  return `"${String(v ?? '').replace(/"/g, '""')}"`;
+}
+function csvNum(v) {
+  return (Number(v) || 0).toFixed(2).replace('.', ',');
+}
+function csvPct(v) {
+  return (Number(v) || 0).toFixed(1).replace('.', ',') + '%';
+}
+function toCsv(headers, rows) {
+  const out = [headers.map(csvCell).join(';')];
+  rows.forEach(r => out.push(r.map(csvCell).join(';')));
+  return '\uFEFF' + out.join('\n');
+}
+
+function buildLedgerCSV(filter) {
+  ensureSaleCodes(state.sales);
+  const headers = [
+    'typ_rekordu', 'miesiac', 'data', 'data_rozliczenia', 'id_rekordu', 'id_powiazane',
+    'kanal', 'produkt', 'sku', 'ilosc', 'brutto_ks', 'potracenia_an', 'po_potrac_an',
+    'cogs_an', 'koszt_pz_staly', 'zysk_an', 'platnosc', 'status', 'flagi', 'nip', 'notatka'
+  ];
+  const rows = [];
+
+  state.sales.filter(s => matchExportFilter(s.date, filter)).forEach(s => {
+    const an = getSaleAnalytics(s);
+    const gross = Number(s.price) || 0;
+    const cogs = Number(s.cogs) || 0;
+    const flags = [
+      s.reqFv ? 'FV_REQ' : '',
+      s.fvSent ? 'FV_SENT' : '',
+      s.payment === 'pobranie' ? (s.codReturned ? 'COD_UNCLAIMED' : (s.codDone ? 'COD_OK' : 'COD_WAIT')) : '',
+      an.mode === 'olx' ? 'OLX_FEE' : (s.hasShipping ? 'SHIP' : 'PICKUP')
+    ].filter(Boolean).join('|');
+    rows.push([
+      'SPRZEDAZ', (s.date || '').slice(0, 7), s.date || '', '', s.saleCode || s.id, '',
+      s.channel || 'Inne', s.product || '', '', Number(s.qty) || 0,
+      csvNum(gross), csvNum(-an.totalDeduction), csvNum(an.netRevenue),
+      csvNum(cogs), csvNum(0), csvNum(an.netRevenue - cogs),
+      s.payment || '', s.codReturned ? 'nieodebrane' : 'aktywne', flags, s.nip || '', s.note || ''
+    ]);
+  });
+
+  state.returns.filter(r => matchExportFilter(getReturnAccountingDate(r), filter) || matchExportFilter(r.date, filter)).forEach(r => {
+    const accDate = getReturnAccountingDate(r);
+    const amt = Number(r.amount) || 0;
+    const flags = [r.restock ? 'RESTOCKED' : 'NO_RESTOCK', r.reason ? 'REASON' : ''].filter(Boolean).join('|');
+    rows.push([
+      'ZWROT_KLIENTA', (accDate || r.date || '').slice(0, 7), r.date || '', r.settledDate || '',
+      r.id, r.saleCode || r.saleId || '', '', r.product || '', '', -(Number(r.qty) || 0),
+      csvNum(-amt), csvNum(0), csvNum(-amt), csvNum(0), csvNum(0), csvNum(-amt),
+      '', r.status || 'otwarte', flags, '', r.reason || ''
+    ]);
+  });
+
+  state.allegroReturns.filter(r => matchExportFilter(getReturnAccountingDate(r), filter) || matchExportFilter(r.date, filter)).forEach(r => {
+    const accDate = getReturnAccountingDate(r);
+    const amt = Number(r.amount) || 0;
+    rows.push([
+      'ZWROT_DOSTAWCA', (accDate || r.date || '').slice(0, 7), r.date || '', r.settledDate || '',
+      r.id, '', '', r.desc || '', '', -(Number(r.qty) || 1),
+      csvNum(0), csvNum(0), csvNum(0), csvNum(-(Number(r.deductedCost) || 0)),
+      csvNum(-amt), csvNum(amt), '', r.status || 'otwarte', r.stockDeducted ? 'DEDUCTED' : '', '', ''
+    ]);
+  });
+
+  state.pz.filter(p => matchExportFilter(p.date, filter)).forEach(p => {
+    const total = Number(p.total) || ((Number(p.qty) || 0) * (Number(p.unitCost) || 0));
+    rows.push([
+      'PZ', (p.date || '').slice(0, 7), p.date || '', '', p.id, '',
+      p.supplier || 'Dostawca', p.product || '', '', Number(p.qty) || 0,
+      csvNum(0), csvNum(0), csvNum(0), csvNum(0), csvNum(total), csvNum(-total),
+      '', p.status || 'otwarte', p.stockAdded ? 'STOCK_ADDED' : '', '', ''
+    ]);
+  });
+
+  state.costs.filter(c => matchExportFilter(c.date, filter)).forEach(c => {
+    const amt = Number(c.amount) || 0;
+    rows.push([
+      'KOSZT', (c.date || '').slice(0, 7), c.date || '', '', c.id, '',
+      c.cat || 'Inne', c.desc || c.cat || '', '', 0,
+      csvNum(0), csvNum(0), csvNum(0), csvNum(0), csvNum(amt), csvNum(-amt),
+      '', 'ksiegowany', '', '', c.desc || ''
+    ]);
+  });
+
+  rows.sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[0]).localeCompare(String(b[0])));
+  return toCsv(headers, rows);
+}
+
+function buildTablesCSVBundle(filter) {
+  ensureSaleCodes(state.sales);
+  const k = calcMetricsForFilter(filter);
+  const salesInScope = state.sales.filter(s => matchExportFilter(s.date, filter));
+
+  const byProduct = {};
+  salesInScope.forEach(s => {
+    const key = (s.product || 'Inne').trim();
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0 };
+    const an = getSaleAnalytics(s);
+    byProduct[key].orders += 1;
+    byProduct[key].qty += Number(s.qty) || 0;
+    byProduct[key].gross += Number(s.price) || 0;
+    byProduct[key].ded += an.totalDeduction;
+    byProduct[key].cogs += Number(s.cogs) || 0;
+  });
+
+  return {
+    podsumowanie: toCsv(
+      ['metryka', 'ksiegowosc', 'analiza', 'uwagi'],
+      [
+        ['przychod_netto', csvNum(k.netRev), csvNum(k.netRevAnal), 'brutto-zwroty vs po potraceniach'],
+        ['koszty_razem', csvNum(k.totalCosts), csvNum(k.totalCostsAnal), 'PZ+stale-zw.dost vs COGS+stale'],
+        ['zysk_netto', csvNum(k.netProfit), csvNum(k.netProfitAnal), ''],
+        ['marza_pct', csvPct(k.margin), csvPct(k.marginAnal), ''],
+        ['cashflow', csvNum(k.cashflow), '', '']
+      ]
+    ),
+    produkty_kpi: toCsv(
+      ['produkt', 'transakcje', 'ilosc', 'brutto', 'potracenia', 'cogs', 'zysk_an', 'marza_pct'],
+      Object.entries(byProduct).sort((a, b) => b[1].gross - a[1].gross).map(([name, v]) => {
+        const net = Math.max(0, v.gross - v.ded);
+        const profit = net - v.cogs;
+        return [name, v.orders, v.qty, csvNum(v.gross), csvNum(v.ded), csvNum(v.cogs), csvNum(profit), csvPct(net > 0 ? (profit / net) * 100 : 0)];
+      })
+    ),
+    magazyn_snapshot: toCsv(
+      ['produkt', 'sku', 'ilosc', 'prog', 'sr_koszt_fifo', 'kapital_fifo', 'wiek_najstarszej_partii_dni'],
+      state.stock.map(s => {
+        const qty = getStockQty(s);
+        const val = getStockValue(s);
+        const age = getStockAgingInfo(s);
+        return [s.name, s.sku || '', qty, Number(s.low ?? 1), csvNum(qty > 0 ? val / qty : 0), csvNum(val), age.oldestLotAge ?? ''];
+      })
+    )
+  };
+}
+
+function buildAuditCSV(filter) {
+  return buildLedgerCSV(filter);
+}
+
 function openCsvExportModal() {
   const ym = state.ui.month || currentMonthISO();
   const scopeSel = document.getElementById('csvScope');
@@ -1975,6 +2124,7 @@ function onCsvScopeChange() {
 }
 function confirmExportCSV() {
   const scope = document.getElementById('csvScope').value;
+  const format = document.getElementById('csvFormat')?.value || 'ledger';
   const filter = {
     scope,
     month: document.getElementById('csvMonthInput').value || state.ui.month || currentMonthISO(),
@@ -1983,7 +2133,16 @@ function confirmExportCSV() {
     day: document.getElementById('csvDayInput').value || todayISO()
   };
   const label = scope === 'all' ? 'wszystkie-dane' : scope === 'day' ? filter.day : scope === 'range' ? `${filter.from || 'start'}_do_${filter.to || 'koniec'}` : filter.month;
-  downloadFile(buildAuditCSV(filter), `raport-audytowy-${label}.csv`, 'text/csv;charset=utf-8;');
+
+  if (format === 'bundle') {
+    const files = buildTablesCSVBundle(filter);
+    downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${label}.csv`, 'text/csv;charset=utf-8;');
+    setTimeout(() => downloadFile(files.produkty_kpi, `produkty-kpi-${label}.csv`, 'text/csv;charset=utf-8;'), 180);
+    setTimeout(() => downloadFile(files.magazyn_snapshot, `magazyn-stan-${label}.csv`, 'text/csv;charset=utf-8;'), 360);
+    setTimeout(() => downloadFile(files.podsumowanie, `podsumowanie-${label}.csv`, 'text/csv;charset=utf-8;'), 540);
+  } else {
+    downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${label}.csv`, 'text/csv;charset=utf-8;');
+  }
   closeCsvModal();
 }
 
@@ -2004,69 +2163,6 @@ function importJSON(event) {
     } catch { showMsg('Nieprawidłowy plik JSON.'); }
   };
   reader.readAsText(file); event.target.value = '';
-}
-
-function buildAuditCSV(filter) {
-  ensureSaleCodes(state.sales);
-  const k = calcMetricsForFilter(filter);
-  const num = v => (Number(v) || 0).toFixed(2).replace('.', ',');
-  const pct = v => (Number(v) || 0).toFixed(1).replace('.', ',') + '%';
-  const lines = [];
-  const pushSection = (title, headers, rows) => {
-    lines.push(`"=== ${title} ==="`);
-    lines.push(headers.map(h => `"${String(h ?? '').replace(/"/g,'""')}"`).join(';'));
-    rows.forEach(r => lines.push(r.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')));
-    lines.push('');
-  };
-  const scopeDesc = filter.scope === 'all' ? 'Wszystkie dane' : filter.scope === 'day' ? `Dzien: ${filter.day}` : filter.scope === 'range' ? `Zakres: ${filter.from || '-'} do ${filter.to || '-'}` : `Miesiac: ${filter.month}`;
-  pushSection('PODSUMOWANIE (KSIEGOWOSC VS ANALIZA)', ['Zakres', scopeDesc], [
-    ['Sprzedaz brutto (ks.)', num(k.grossRev)],
-    ['Zwroty klientow (rozliczone)', num(-k.retOut)],
-    ['Przychod netto (ks.)', num(k.netRev)],
-    ['Zakupy PZ (ks.)', num(k.pzTotal)],
-    ['Koszty stale (ks. & an.)', num(k.fixedCosts)],
-    ['Zwroty do dostawcy', num(-k.allegroCostCredit)],
-    ['Koszty razem (ks.)', num(k.totalCosts)],
-    ['Zysk netto (ks.)', num(k.netProfit)],
-    ['Potracenia wysylka/OLX (an.)', num(-k.deductionsTotal)],
-    ['COGS FIFO (an.)', num(k.cogs)],
-    ['Zysk netto (an.)', num(k.netProfitAnal)],
-    ['Marza (an.)', pct(k.marginAnal)]
-  ]);
-  pushSection('SPRZEDAZ', ['ID', 'Data', 'Kanal', 'Produkt', 'Ilosc', 'Brutto (ks.)', 'Potracenia (an.)', 'COGS (an.)', 'Platnosc', 'NIP'],
-    state.sales.filter(s => matchExportFilter(s.date, filter)).map(s => [s.saleCode||s.id, s.date, s.channel, s.product, s.qty, num(s.price), num(getSaleAnalytics(s).totalDeduction), num(s.cogs), s.payment, s.nip||''])
-  );
-
-  const byProduct = {};
-  state.sales.filter(s => matchExportFilter(s.date, filter)).forEach(s => {
-    const key = (s.product || 'Inne').trim();
-    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0 };
-    const an = getSaleAnalytics(s);
-    byProduct[key].orders += 1;
-    byProduct[key].qty += Number(s.qty) || 0;
-    byProduct[key].gross += Number(s.price) || 0;
-    byProduct[key].ded += an.totalDeduction;
-    byProduct[key].cogs += Number(s.cogs) || 0;
-  });
-
-  pushSection('SPRZEDAZ WG PRODUKTU', ['Produkt', 'Transakcje', 'Ilosc', 'Brutto (ks.)', 'Potracenia (an.)', 'COGS (an.)', 'Zysk (an.)', 'Marza (an.)'],
-    Object.entries(byProduct)
-      .sort((a, b) => b[1].gross - a[1].gross)
-      .map(([name, v]) => {
-        const netRev = Math.max(0, v.gross - v.ded);
-        const profit = netRev - v.cogs;
-        const margin = netRev > 0 ? (profit / netRev) * 100 : 0;
-        return [name, v.orders, v.qty, num(v.gross), num(v.ded), num(v.cogs), num(profit), pct(margin)];
-      })
-  );
-
-  pushSection('ZAKUPY PZ', ['Data', 'Dostawca', 'Produkt', 'Ilosc', 'Suma', 'Status'],
-    state.pz.filter(p => matchExportFilter(p.date, filter)).map(p => [p.date, p.supplier||'', p.product, p.qty, num(p.total), p.status])
-  );
-  pushSection('KOSZTY', ['Data', 'Kategoria', 'Kwota', 'Opis'],
-    state.costs.filter(c => matchExportFilter(c.date, filter)).map(c => [c.date, c.cat, num(c.amount), c.desc||''])
-  );
-  return '\uFEFF' + lines.join('\n');
 }
 
 function getFilteredInvoices() {

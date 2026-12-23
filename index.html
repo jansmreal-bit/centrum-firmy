@@ -1775,7 +1775,7 @@ function calcMetricsForFilter(filter) {
   const marginAnal = netRevAnal > 0 ? (netProfitAnal / netRevAnal) * 100 : 0;
 
   return {
-    grossRev, retOut, allegroCostCredit, cogs, fixedCosts, pzTotal, totalCosts, netProfit, margin, cashflow,
+    grossRev, retOut, netRev, allegroCostCredit, cogs, fixedCosts, pzTotal, totalCosts, netProfit, margin, cashflow,
     orders: sales.length, units: sales.reduce((a, s) => a + (Number(s.qty) || 0), 0),
     returnRate: grossRev > 0 ? (retOut / grossRev) * 100 : 0,
     shippingTotal, olxFeeTotal, deductionsTotal, netRevAnal, totalCostsAnal, netProfitAnal, marginAnal, channels

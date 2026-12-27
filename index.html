@@ -120,6 +120,7 @@
     padding: 9px 11px; font-size: 0.9rem; outline: none;
   }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input:disabled, select:disabled { opacity: 0.65; cursor: not-allowed; }
   label.field { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 4px; }
   label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; margin: 6px 0; }
   label.check input { width: auto; }
@@ -354,7 +355,7 @@
           </select>
         </div>
         <div id="sOrderHint" style="font-size:0.78rem; color:var(--muted); display:flex; align-items:flex-end; padding-bottom:6px;">
-          Wybór zamówienia uzupełni produkt, cenę, NIP i notatkę.
+          Wybór zamówienia uzupełni produkt, kanał, płatność, cenę, NIP i notatkę.
         </div>
       </div>
 
@@ -378,7 +379,7 @@
         </div>
         <div>
           <label class="field">Partia</label>
-          <select id="sLotSelect" onchange="renderSaleLotHint()">
+          <select id="sLotSelect" onchange="onSaleLotChange()">
             <option value="fifo">Automatyczna (najstarsza)</option>
           </select>
         </div>
@@ -393,7 +394,7 @@
             <option value="pobranie">za pobraniem (COD)</option>
           </select>
         </div>
-        <div><label class="field">Data zakupu (opcjonalnie)</label><input type="date" id="sPurchaseDate"></div>
+        <div><label class="field">Data zakupu (opcjonalnie)</label><input type="date" id="sPurchaseDate" oninput="onSalePurchaseDateInput()"></div>
       </div>
 
       <div style="margin-top:10px;">
@@ -711,6 +712,22 @@
           <label class="field">Produkt / SKU</label>
           <input type="text" id="orderProduct" placeholder="np. Drabina aluminiowa 3m">
         </div>
+        <div>
+          <label class="field">Kanał sprzedaży (OLX, FB...)</label>
+          <input type="text" id="orderChannel" placeholder="np. OLX" oninput="syncOrderChannelChips()">
+          <div class="channel-chips" id="orderChannelChips">
+            <button type="button" class="channel-chip" data-channel="OLX" onclick="setOrderChannel('OLX')">OLX</button>
+            <button type="button" class="channel-chip" data-channel="FB" onclick="setOrderChannel('FB')">FB</button>
+          </div>
+        </div>
+        <div>
+          <label class="field">Metoda płatności</label>
+          <select id="orderPayment">
+            <option value="gotówka">gotówka</option>
+            <option value="przelew">przelew / przedpłata</option>
+            <option value="pobranie">za pobraniem (COD)</option>
+          </select>
+        </div>
       </div>
 
       <div id="orderPickupFields" class="grid-2">
@@ -798,14 +815,14 @@
       <ul class="help-list">
         <li><b>Start:</b> skrót księgowości i analizy, raport dobowy (z kopiowaniem pod kasę fiskalną) oraz klikalne kafelki zadań.</li>
         <li><b>Zakupy (PZ):</b> rejestracja dostaw. Możesz przyjąć towar na magazyn od razu lub przyciskiem <b>✅ Przyjmij</b> (tworzy partię FIFO).</li>
-        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Możesz wybrać otwarte zamówienie z listy (<b>Zatwierdź z zamówienia</b>), co uzupełni pola i automatycznie zamknie zamówienie po kliknięciu <b>Dodaj sprzedaż</b>. Szybkie kafelki <b>OLX</b> i <b>FB</b> ułatwiają wybór kanału.</li>
+        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Wybór zamówienia uzupełnia produkt, kanał, płatność, cenę, NIP i notatkę oraz zamyka zamówienie po dodaniu sprzedaży. Data zakupu uzupełnia się automatycznie po wyborze produktu lub partii z magazynu.</li>
         <li><b>Magazyn:</b> stan ciągły na partiach FIFO, kapitał FIFO, próg niskiego stanu, filtr zalegania &gt;14 dni oraz pasek kontrolny (zerowe/ujemne stany i porównanie z przyjętymi PZ).</li>
         <li><b>Zwroty:</b> 2-etapowy zwrot klienta (<b>📦 Wrócił</b> → <b>💸 Rozlicz</b>, z powiązaniem po ID sprzedaży) oraz zwroty do dostawcy. Filtry pozwalają oddzielić otwarte od rozliczonych.</li>
         <li><b>Koszty:</b> typy <b>Stały</b>, <b>OLX ogłoszenia</b> i <b>OLX odświeżenia</b>. Przy typach OLX pojawia się wybór/wpisanie produktu do liczenia opłacalności; przy zmianie na stały automatyczne podpowiedzi OLX znikają. Nad listą widać sumę aktualnego filtra (wygodne pod fakturę OLX).</li>
         <li><b>Faktury:</b> kolejka FV gotowych do wysyłki (dla pobrania dopiero po odebraniu i bez zwrotu). Kopiowanie dla księgowości i usuwanie wysłanych.</li>
         <li><b>COD:</b> pobrania z FV. Oznaczenie <b>📦 Nieodebrane</b> przywraca towar na magazyn, tworzy rozliczony zwrot i opcjonalnie dopisuje koszt powrotu paczki.</li>
         <li><b>Suma:</b> pełne podsumowanie, kanały, koszty OLX (z podziałem na ogłoszenia i odświeżenia) oraz karta opłacalności OLX z filtrem po produkcie i progiem opłacalności.</li>
-        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z opcjonalnym nr mieszkania, opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
+        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — zawsze przedpłata dla dropshippingu — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
         <li><b>Sprawy:</b> lista bieżących tematów i priorytetów (Pilny / Normalny).</li>
       </ul>
     </div>
@@ -1126,6 +1143,8 @@ function migrateState(raw) {
     if (n.apt === undefined) n.apt = '';
     if (n.tracking === undefined) n.tracking = '';
     if (n.nip === undefined) n.nip = '';
+    if (n.channel === undefined) n.channel = '';
+    if (n.payment === undefined) n.payment = n.type === 'pickup' ? 'gotówka' : 'przelew';
   });
   merged.schemaVersion = SCHEMA_VERSION;
   normalizeStockLots(merged.stock);
@@ -1150,6 +1169,8 @@ function normalizeStockLots(stockList) {
 let state = loadState();
 let closeMonthTarget = null;
 let lastKnownRemoteUpdatedAt = 0;
+let salePurchaseDateManual = false;
+let lastAutoStockKey = '';
 
 function loadState() {
   try {
@@ -1256,6 +1277,53 @@ function syncChannelChips() {
     btn.classList.toggle('active', (btn.dataset.channel || '').toUpperCase() === cur);
   });
 }
+function setOrderChannel(name) {
+  const inp = document.getElementById('orderChannel');
+  if (inp) inp.value = name;
+  syncOrderChannelChips();
+}
+function syncOrderChannelChips() {
+  const cur = (document.getElementById('orderChannel')?.value || '').trim().toUpperCase();
+  document.querySelectorAll('#orderChannelChips .channel-chip').forEach(btn => {
+    btn.classList.toggle('active', (btn.dataset.channel || '').toUpperCase() === cur);
+  });
+}
+
+function resolveStockPurchaseDate(item, lotVal) {
+  if (!item) return '';
+  if (lotVal && lotVal.startsWith('lot:')) {
+    const [, , idxStr] = lotVal.split(':');
+    const lot = item.lots?.[Number(idxStr)];
+    if (lot?.purchaseDate) return String(lot.purchaseDate).slice(0, 10);
+  }
+  const lotDates = (item.lots || []).map(l => l.purchaseDate).filter(Boolean).sort();
+  if (lotDates.length) return String(lotDates[0]).slice(0, 10);
+
+  const key = (item.name || '').trim().toLowerCase();
+  const pzMatch = (state.pz || [])
+    .filter(p => (p.product || '').trim().toLowerCase() === key && p.date)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return pzMatch.length ? String(pzMatch[0].date).slice(0, 10) : '';
+}
+function onSalePurchaseDateInput() {
+  salePurchaseDateManual = true;
+}
+function autoFillSalePurchaseDate(item, lotVal, force = false) {
+  const inp = document.getElementById('sPurchaseDate');
+  if (!inp) return;
+  const key = `${item?.id || ''}:${lotVal || 'fifo'}`;
+  if (!force && salePurchaseDateManual && key === lastAutoStockKey) return;
+  if (!force && !item) return;
+  inp.value = resolveStockPurchaseDate(item, lotVal);
+  lastAutoStockKey = key;
+  salePurchaseDateManual = false;
+}
+function onSaleLotChange() {
+  const sel = document.getElementById('sStockSelect');
+  const item = sel?.value ? state.stock.find(s => s.id === sel.value) : findStockItem(document.getElementById('sProduct').value);
+  autoFillSalePurchaseDate(item, document.getElementById('sLotSelect').value, true);
+  renderSaleLotHint();
+}
 
 function syncSaleOrderSelector() {
   const sel = document.getElementById('sOrderSelect');
@@ -1265,6 +1333,7 @@ function syncSaleOrderSelector() {
   sel.innerHTML = `<option value="">— brak (wpisz ręcznie) —</option>` + openOrders.map(n => {
     const label = [
       n.product || n.fullName || 'Zamówienie',
+      n.channel || '',
       n.type === 'pickup' ? 'Odbiór' : (n.type === 'dropshipping' ? 'DS' : 'Wysyłka'),
       n.price ? fmt(n.price) : '',
       n.date || ''
@@ -1278,22 +1347,31 @@ function onSelectSaleOrder(orderId) {
   const hint = document.getElementById('sOrderHint');
   const order = (state.notes || []).find(n => n.id === orderId);
   if (!order) {
-    if (hint) hint.textContent = 'Wybór zamówienia uzupełni produkt, cenę, NIP i notatkę.';
+    if (hint) hint.textContent = 'Wybór zamówienia uzupełni produkt, kanał, płatność, cenę, NIP i notatkę.';
     return;
   }
+  let matchedStock = null;
   if (order.product) {
     document.getElementById('sProduct').value = order.product;
-    const stockMatch = findStockItem(order.product);
-    if (stockMatch) {
-      document.getElementById('sStockSelect').value = stockMatch.id;
+    matchedStock = findStockItem(order.product);
+    if (matchedStock) {
+      document.getElementById('sStockSelect').value = matchedStock.id;
       document.getElementById('sLotSelect').value = 'fifo';
     }
+  }
+  if (order.channel) {
+    document.getElementById('sChannel').value = order.channel;
+    syncChannelChips();
   }
   if (order.price) document.getElementById('sPrice').value = Number(order.price).toFixed(2);
   if (order.nip) document.getElementById('sNip').value = order.nip;
 
   const paySel = document.getElementById('sPayment');
-  if (paySel) paySel.value = order.type === 'pickup' ? 'gotówka' : 'przelew';
+  if (paySel) {
+    if (order.type === 'dropshipping') paySel.value = 'przelew';
+    else if (order.payment) paySel.value = order.payment;
+    else paySel.value = order.type === 'pickup' ? 'gotówka' : 'przelew';
+  }
 
   const noteParts = [];
   if (order.fullName) noteParts.push(order.fullName);
@@ -1303,6 +1381,7 @@ function onSelectSaleOrder(orderId) {
 
   if (hint) hint.textContent = `Powiązano z zamówieniem (${order.date || ''}) — po kliknięciu „Dodaj sprzedaż” zostanie zamknięte.`;
   syncSaleSelectors();
+  if (matchedStock) autoFillSalePurchaseDate(matchedStock, 'fifo', true);
 }
 
 function syncClearButtons() {
@@ -1537,7 +1616,12 @@ function deleteStock(id) { showConfirm('Usunąć produkt z magazynu?', () => { p
 function onStockFilterInput(val) {
   const q = (val || '').trim().toLowerCase(), sel = document.getElementById('sStockSelect');
   const match = state.stock.find(s => s.name.trim().toLowerCase() === q || (s.sku && s.sku.trim().toLowerCase() === q));
-  if (match && sel) { sel.value = match.id; document.getElementById('sProduct').value = match.name; document.getElementById('sLotSelect').value = 'fifo'; }
+  if (match && sel) {
+    sel.value = match.id;
+    document.getElementById('sProduct').value = match.name;
+    document.getElementById('sLotSelect').value = 'fifo';
+    autoFillSalePurchaseDate(match, 'fifo', true);
+  }
   syncSaleSelectors();
 }
 function syncSaleSelectors() {
@@ -1557,12 +1641,15 @@ function syncSaleSelectors() {
   }));
   lotSel.innerHTML = options;
   lotSel.value = [...lotSel.options].some(o => o.value === prevLot) ? prevLot : 'fifo';
+  if (item) autoFillSalePurchaseDate(item, lotSel.value, false);
   renderSaleLotHint(); renderSaleCalcHint();
 }
 function onSelectSaleStock(stockId) {
   const item = state.stock.find(s => s.id === stockId);
   if (item) document.getElementById('sProduct').value = item.name;
-  document.getElementById('sLotSelect').value = 'fifo'; syncSaleSelectors();
+  document.getElementById('sLotSelect').value = 'fifo';
+  syncSaleSelectors();
+  autoFillSalePurchaseDate(item, 'fifo', true);
 }
 function renderSaleLotHint() {
   const hint = document.getElementById('sLotHint'), addBtn = document.getElementById('addSaleBtn');
@@ -1627,6 +1714,8 @@ function addSale() {
     onSelectSaleOrder('');
   }
   document.getElementById('sProduct').value = ''; document.getElementById('sPrice').value = ''; document.getElementById('sNip').value = ''; document.getElementById('sNote').value = '';
+  document.getElementById('sPurchaseDate').value = '';
+  salePurchaseDateManual = false; lastAutoStockKey = '';
   document.getElementById('sHasShipping').checked = false; onSaleShippingToggle(); document.getElementById('sReqFv').checked = false;
   syncChannelChips();
   saveState(); renderAll();
@@ -1934,16 +2023,30 @@ function addCost() {
 function deleteCost(id) { pushUndo(); state.costs = state.costs.filter(c => c.id !== id); saveState(); renderAll(); }
 
 function onOrderTypeChange() {
-  const isPickup = (document.getElementById('orderType')?.value || 'pickup') === 'pickup';
+  const type = document.getElementById('orderType')?.value || 'pickup';
+  const isPickup = type === 'pickup';
+  const isDrop = type === 'dropshipping';
   document.getElementById('orderPickupFields').style.display = isPickup ? 'grid' : 'none';
   document.getElementById('orderShippingFields').style.display = isPickup ? 'none' : 'block';
+  const paySel = document.getElementById('orderPayment');
+  if (paySel) {
+    if (isDrop) {
+      paySel.value = 'przelew';
+      paySel.disabled = true;
+    } else {
+      paySel.disabled = false;
+      if (isPickup && paySel.value === 'przelew') paySel.value = 'gotówka';
+    }
+  }
 }
 function addNote() {
   const type = document.getElementById('orderType')?.value || 'pickup', product = document.getElementById('orderProduct')?.value.trim() || '', text = document.getElementById('noteInput').value.trim();
+  const channel = (document.getElementById('orderChannel')?.value || '').trim();
+  const payment = type === 'dropshipping' ? 'przelew' : (document.getElementById('orderPayment')?.value || (type === 'pickup' ? 'gotówka' : 'przelew'));
   const nip = isPickupType(type)
     ? (document.getElementById('orderPickupNip')?.value || '').trim()
     : (document.getElementById('orderShippingNip')?.value || '').trim();
-  const payload = { id: uid(), date: todayISO(), type, product, nip, text, orderStatus: 'new' };
+  const payload = { id: uid(), date: todayISO(), type, product, channel, payment, nip, text, orderStatus: 'new' };
   if (type === 'pickup') {
     payload.contact = document.getElementById('orderContact')?.value.trim() || '';
     payload.pickupWhen = document.getElementById('orderPickupWhen')?.value.trim() || '';
@@ -1963,7 +2066,9 @@ function addNote() {
     if (!/^\d{2}-\d{3}$/.test(payload.zip)) return showMsg('Podaj kod pocztowy w formacie 00-000.');
   }
   pushUndo(); state.notes.unshift(payload);
-  ['orderProduct','orderContact','orderPickupWhen','orderPickupNip','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShippingNip','orderShipDate','orderTracking','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['orderProduct','orderChannel','orderContact','orderPickupWhen','orderPickupNip','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShippingNip','orderShipDate','orderTracking','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  syncOrderChannelChips();
+  onOrderTypeChange();
   saveState(); renderAll();
 }
 function isPickupType(type) { return (type || 'pickup') === 'pickup'; }
@@ -1976,7 +2081,7 @@ function clearSentOrders() {
 function copyOrderDetails(id) {
   const n = state.notes.find(x => x.id === id); if (!n) return;
   const addr = n.street ? `Adres: ${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip} ${n.city}` : '';
-  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', n.nip ? `NIP: ${n.nip}` : '', addr, n.phone ? `Tel: ${n.phone}` : '', n.tracking ? `Przesyłka: ${n.tracking}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
+  const out = [n.product ? `Produkt: ${n.product}` : '', n.channel ? `Kanał: ${n.channel}` : '', n.payment ? `Płatność: ${n.payment}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', n.nip ? `NIP: ${n.nip}` : '', addr, n.phone ? `Tel: ${n.phone}` : '', n.tracking ? `Przesyłka: ${n.tracking}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(out).then(() => showMsg('Skopiowano.')).catch(() => showMsg(out, 'Zamówienie'));
 }
 function deleteNote(id) { pushUndo(); state.notes = state.notes.filter(n => n.id !== id); saveState(); renderAll(); }
@@ -2276,7 +2381,7 @@ function renderOlxRoiCard(ym) {
 
 /* ---------- RENDER ALL ---------- */
 function renderAll() {
-  ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons(); syncChannelChips(); syncSaleOrderSelector();
+  ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons(); syncChannelChips(); syncOrderChannelChips(); syncSaleOrderSelector();
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
@@ -2412,7 +2517,8 @@ function renderAll() {
     const addr = n.street ? `${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip||''} ${n.city||''}`.trim() : '';
     const trk = n.tracking ? `Przesyłka: ${n.tracking}` : '';
     const nipTxt = n.nip ? `NIP: ${n.nip}` : '';
-    return `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${nipTxt?`<div class="item-meta">${esc(nipTxt)}</div>`:''}${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${trk?`<div class="item-meta">${esc(trk)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
+    const metaParts = [n.date, n.channel, n.payment].filter(Boolean).join(' • ');
+    return `<div class="item-row"><div class="item-main"><div class="item-meta">${esc(metaParts)} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${nipTxt?`<div class="item-meta">${esc(nipTxt)}</div>`:''}${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${trk?`<div class="item-meta">${esc(trk)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
   }).join('') : '<div class="empty">Brak zamówień.</div>';
 
   const issuesFiltered = state.issues.filter(i => matchDateFilter(i.date));

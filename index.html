@@ -743,7 +743,7 @@
     <div class="card">
       <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
-        W pliku <b>produkty-kpi</b> kolumna <b>zwroty_klientow</b> pokazuje rozliczone zwroty powiązane z produktem (po ID sprzedaży lub nazwie), a w <b>baza-zdarzen</b> zwroty pozostają osobnymi rekordami.
+        W pliku <b>produkty-kpi</b> zwroty są rozbite na <b>zwroty_biezace</b> (wliczane do bieżącej marży) oraz <b>zwroty_z_poprzednich_mies</b> (pokazywane obok do kontroli).
         Przed zamknięciem miesiąca pobierany jest CSV (opcjonalnie pakiet 4 CSV) i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
       </p>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
@@ -2391,7 +2391,7 @@ function buildTablesCSVBundle(filter) {
   const byProduct = {};
   const ensureProd = (name) => {
     const key = (name || 'Inne').trim();
-    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0, returnsAmt: 0 };
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0, returnsCurrent: 0, returnsPrior: 0 };
     return byProduct[key];
   };
 
@@ -2409,7 +2409,11 @@ function buildTablesCSVBundle(filter) {
     const linked = (r.saleId && saleById.get(r.saleId)) || (r.saleCode && saleByCode.get(String(r.saleCode).trim().toUpperCase()));
     const targetName = linked?.product || r.product;
     if (!targetName) return;
-    ensureProd(targetName).returnsAmt += Number(r.amount) || 0;
+    const saleDateRef = linked?.date || r.saleDate || r.date || '';
+    const isCurrentPeriod = matchExportFilter(saleDateRef, filter);
+    const bucket = ensureProd(targetName);
+    if (isCurrentPeriod) bucket.returnsCurrent += Number(r.amount) || 0;
+    else bucket.returnsPrior += Number(r.amount) || 0;
   });
 
   return {
@@ -2427,13 +2431,13 @@ function buildTablesCSVBundle(filter) {
       ]
     ),
     produkty_kpi: toCsv(
-      ['produkt', 'transakcje', 'ilosc', 'brutto', 'zwroty_klientow', 'potracenia', 'cogs', 'promo_olx', 'zysk_an', 'zysk_po_promo', 'marza_pct'],
+      ['produkt', 'transakcje', 'ilosc', 'brutto', 'zwroty_biezace', 'zwroty_z_poprzednich_mies', 'potracenia', 'cogs', 'promo_olx', 'zysk_an', 'zysk_po_promo', 'marza_pct'],
       Object.entries(byProduct).sort((a, b) => b[1].gross - a[1].gross).map(([name, v]) => {
-        const net = Math.max(0, v.gross - v.ded - v.returnsAmt);
+        const net = Math.max(0, v.gross - v.ded - v.returnsCurrent);
         const profit = net - v.cogs;
         const profitAfterPromo = profit - v.promo;
         return [
-          name, v.orders, v.qty, csvNum(v.gross), csvNum(-v.returnsAmt), csvNum(v.ded),
+          name, v.orders, v.qty, csvNum(v.gross), csvNum(-v.returnsCurrent), csvNum(-v.returnsPrior), csvNum(v.ded),
           csvNum(v.cogs), csvNum(v.promo), csvNum(profit), csvNum(profitAfterPromo),
           csvPct(net > 0 ? (profitAfterPromo / net) * 100 : 0)
         ];

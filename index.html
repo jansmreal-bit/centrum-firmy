@@ -38,7 +38,16 @@
   .brand { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.3px; }
   .brand span { color: var(--accent); }
   .header-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-  .header-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .header-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; position: relative; }
+
+  .more-menu {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 6px; min-width: 195px; display: none; flex-direction: column; gap: 4px;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+  }
+  .more-menu.open { display: flex; }
+  .more-menu .btn, .more-menu label.btn { width: 100%; justify-content: flex-start; }
 
   nav.tabs {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
@@ -120,12 +129,7 @@
   .btn-warn { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
   .btn-green { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
 
-  .filter-bar {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 9px 11px; margin-bottom: 12px;
-  }
-  .local-search-bar {
+  .filter-bar, .local-search-bar {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: var(--card); border: 1px solid var(--border);
     border-radius: var(--radius); padding: 9px 11px; margin-bottom: 12px;
@@ -207,50 +211,28 @@
   .right { text-align: right; }
 
   details.soft-details {
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 8px 12px;
-    margin: 8px 0 10px;
-    font-size: 0.8rem;
+    background: var(--card-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 12px; margin: 8px 0 10px; font-size: 0.8rem;
   }
   details.soft-details > summary {
-    cursor: pointer;
-    font-weight: 700;
-    color: var(--muted);
-    list-style: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+    cursor: pointer; font-weight: 700; color: var(--muted); list-style: none;
+    display: flex; justify-content: space-between; align-items: center;
   }
   details.soft-details > summary::-webkit-details-marker { display: none; }
   .margin-preview-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-    gap: 8px;
-    margin-top: 8px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px; margin-top: 8px;
   }
   .margin-preview-cell {
-    background: #0e131c;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 7px 9px;
+    background: #0e131c; border: 1px solid var(--border); border-radius: 9px; padding: 7px 9px;
   }
   .margin-preview-cell .lbl { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
   .margin-preview-cell .val { font-size: 0.94rem; font-weight: 800; margin-top: 1px; }
 
-  .close-preview-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-    margin-top: 10px;
-  }
+  .close-preview-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
   .close-box {
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 9px 11px;
-    font-size: 0.78rem;
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; font-size: 0.78rem;
   }
   .close-box .lbl { color: var(--muted); font-size: 0.68rem; text-transform: uppercase; }
   .close-box .num { font-size: 1.1rem; font-weight: 800; margin-top: 2px; }
@@ -267,13 +249,10 @@
   body.auth-locked main,
   body.auth-locked nav.tabs {
     filter: blur(10px) brightness(0.45);
-    pointer-events: none;
-    user-select: none;
-    -webkit-user-select: none;
+    pointer-events: none; user-select: none; -webkit-user-select: none;
   }
   #cloudAuthModal.modal-backdrop {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     background: rgba(5, 8, 14, 0.78);
   }
 </style>
@@ -289,16 +268,19 @@
     <div class="header-actions">
       <span class="badge" id="syncBadge">☁️ Lokalnie</span>
       <button class="btn btn-ghost btn-sm" onclick="syncCloudNow()" title="Synchronizuj z chmurą">🔄 Sync</button>
-      <button class="btn btn-ghost btn-sm" onclick="openCloudAuthModal()" title="Logowanie do chmury">🔐 Konto</button>
       <button class="btn btn-ghost btn-sm" id="undoBtn" onclick="undo()" title="Cofnij ostatnią zmianę">↩️ Cofnij</button>
       <button class="btn btn-ghost btn-sm" id="redoBtn" onclick="redo()" title="Ponów cofniętą zmianę">↪️ Ponów</button>
-      <button class="btn btn-ghost btn-sm" onclick="exportJSON()">📦 JSON</button>
       <button class="btn btn-ghost btn-sm" onclick="openCsvExportModal()">📄 CSV</button>
-      <button class="btn btn-warn btn-sm" onclick="openCloseMonthModal()" title="Pobierz CSV + JSON i wyczyść zamknięte pozycje z miesiąca">🧹 Zamknij mies.</button>
-      <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
-        📂 Import
-        <input type="file" accept=".json" style="display:none" onchange="importJSON(event)">
-      </label>
+      <button class="btn btn-ghost btn-sm" id="moreBtn" onclick="toggleMoreMenu(event)">⋯ Więcej</button>
+      <div class="more-menu" id="moreMenu">
+        <button class="btn btn-ghost btn-sm" onclick="closeMoreMenu(); openCloudAuthModal()">🔐 Konto (Supabase)</button>
+        <button class="btn btn-ghost btn-sm" onclick="closeMoreMenu(); exportJSON()">📦 Eksport JSON</button>
+        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+          📂 Import JSON
+          <input type="file" accept=".json" style="display:none" onchange="closeMoreMenu(); importJSON(event)">
+        </label>
+        <button class="btn btn-warn btn-sm" onclick="closeMoreMenu(); openCloseMonthModal()">🧹 Zamknij miesiąc</button>
+      </div>
     </div>
   </div>
 </header>
@@ -377,10 +359,7 @@
             <option value="pobranie">za pobraniem (COD)</option>
           </select>
         </div>
-        <div>
-          <label class="field">Data zakupu (opcjonalnie)</label>
-          <input type="date" id="sPurchaseDate">
-        </div>
+        <div><label class="field">Data zakupu (opcjonalnie)</label><input type="date" id="sPurchaseDate"></div>
       </div>
 
       <div style="margin-top:10px;">
@@ -762,7 +741,7 @@
     <div class="card">
       <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
-        Przycisk <b>CSV</b> pozwala pobrać raport jako bazę zdarzeń (1 plik) lub pakiet 4 plików CSV dla miesiąca, zakresu <b>Od–Do</b>, konkretnego dnia lub wszystkich danych.
+        W pliku <b>produkty-kpi</b> kolumna <b>zwroty_klientow</b> pokazuje rozliczone zwroty powiązane z produktem (po ID sprzedaży lub nazwie), a w <b>baza-zdarzen</b> zwroty pozostają osobnymi rekordami.
         Przed zamknięciem miesiąca pobierany jest CSV i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
       </p>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
@@ -891,6 +870,17 @@ const AUTO_COST_CATS = new Set([
   'OLX — promowanie / odświeżenia',
   'OLX — promowanie / podbicia'
 ]);
+
+function toggleMoreMenu(e) {
+  e?.stopPropagation();
+  document.getElementById('moreMenu')?.classList.toggle('open');
+}
+function closeMoreMenu() {
+  document.getElementById('moreMenu')?.classList.remove('open');
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) closeMoreMenu();
+});
 
 function showMsg(msg, title = 'Informacja') {
   document.getElementById('msgModalTitle').textContent = title;
@@ -1064,6 +1054,7 @@ function normalizeStockLots(stockList) {
 
 let state = loadState();
 let closeMonthTarget = null;
+let lastKnownRemoteUpdatedAt = 0;
 
 function loadState() {
   try {
@@ -1504,9 +1495,7 @@ function openCodUnclaimedModal(id) {
     const retShipCost = Math.max(0, Number(document.getElementById('codRetShipCost')?.value) || 0);
     pushUndo();
     const unitCost = s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : (Number(s.unitCost) || 0);
-    if (s.deductedStock || s.usedFifo) {
-      addLotToStock(s.product, s.qty, unitCost);
-    }
+    if (s.deductedStock || s.usedFifo) addLotToStock(s.product, s.qty, unitCost);
     state.returns.unshift({
       id: uid(), saleId: s.id, saleCode: code, saleDate: s.date || retDate,
       date: retDate, settledDate: retDate, product: s.product, qty: Number(s.qty) || 1,
@@ -1619,9 +1608,7 @@ function onCostKindChange() {
     if (!isOlx) {
       if (!cur || AUTO_COST_CATS.has(cur)) catEl.value = '';
     } else if (!cur || AUTO_COST_CATS.has(cur)) {
-      catEl.value = kind === 'olx_ads'
-        ? 'OLX — pakiet ogłoszeń'
-        : 'OLX — pakiet promowań / odświeżeń';
+      catEl.value = kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — pakiet promowań / odświeżeń';
     }
   }
 }
@@ -1673,9 +1660,7 @@ function onEditCostKindChange() {
     if (!isOlx) {
       if (!cur || AUTO_COST_CATS.has(cur)) catEl.value = '';
     } else if (!cur || AUTO_COST_CATS.has(cur)) {
-      catEl.value = k === 'olx_ads'
-        ? 'OLX — pakiet ogłoszeń'
-        : 'OLX — pakiet promowań / odświeżeń';
+      catEl.value = k === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — pakiet promowań / odświeżeń';
     }
   }
 }
@@ -1836,7 +1821,6 @@ function buildCloseMonthPreview(ym) {
   const openReturnsNoRestock = state.returns.filter(r => r.status === 'otwarte' && !r.restock).length;
   const openPz = state.pz.filter(p => p.status === 'otwarte').length;
 
-  // Kontrola spójności: suma sprzedaży miesiąca vs suma raportów dobowych
   const totalSalesGross = monthSales.reduce((a, s) => a + (Number(s.price) || 0), 0);
   const uniqueDays = [...new Set(monthSales.map(s => String(s.date || '').slice(0, 10)).filter(Boolean))];
   const sumDailyReports = uniqueDays.reduce((a, d) => a + getDailyRevenueSummary(d).total, 0);
@@ -1895,13 +1879,8 @@ function confirmCloseMonth() {
 
   state.closedMonths = Array.isArray(state.closedMonths) ? state.closedMonths : [];
   state.closedMonths.unshift({
-    month: ym,
-    closedAt: todayISO(),
-    salesCount: p.salesCount,
-    pzCount: p.pzCount,
-    retCount: p.retCount,
-    costsCount: p.costsCount,
-    grossRev: p.totalSalesGross
+    month: ym, closedAt: todayISO(), salesCount: p.salesCount, pzCount: p.pzCount,
+    retCount: p.retCount, costsCount: p.costsCount, grossRev: p.totalSalesGross
   });
   state.closedMonths = state.closedMonths.slice(0, 24);
 
@@ -2272,15 +2251,9 @@ function renderReturns() {
 }
 
 /* ---------- CSV MULTI-FILTER EXPORT & LEDGER DB ---------- */
-function csvCell(v) {
-  return `"${String(v ?? '').replace(/"/g, '""')}"`;
-}
-function csvNum(v) {
-  return (Number(v) || 0).toFixed(2).replace('.', ',');
-}
-function csvPct(v) {
-  return (Number(v) || 0).toFixed(1).replace('.', ',') + '%';
-}
+function csvCell(v) { return `"${String(v ?? '').replace(/"/g, '""')}"`; }
+function csvNum(v) { return (Number(v) || 0).toFixed(2).replace('.', ','); }
+function csvPct(v) { return (Number(v) || 0).toFixed(1).replace('.', ',') + '%'; }
 function toCsv(headers, rows) {
   const out = [headers.map(csvCell).join(';')];
   rows.forEach(r => out.push(r.map(csvCell).join(';')));
@@ -2301,8 +2274,7 @@ function buildLedgerCSV(filter) {
     const gross = Number(s.price) || 0;
     const cogs = Number(s.cogs) || 0;
     const flags = [
-      s.reqFv ? 'FV_REQ' : '',
-      s.fvSent ? 'FV_SENT' : '',
+      s.reqFv ? 'FV_REQ' : '', s.fvSent ? 'FV_SENT' : '',
       s.payment === 'pobranie' ? (s.codReturned ? 'COD_UNCLAIMED' : (s.codDone ? 'COD_OK' : 'COD_WAIT')) : '',
       an.mode === 'olx' ? 'OLX_FEE' : (s.hasShipping ? 'SHIP' : 'PICKUP')
     ].filter(Boolean).join('|');
@@ -2368,23 +2340,33 @@ function buildTablesCSVBundle(filter) {
   const k = calcMetricsForFilter(filter);
   const salesInScope = state.sales.filter(s => matchExportFilter(s.date, filter));
   const promoCostsInScope = state.costs.filter(c => matchExportFilter(c.date, filter) && isOlxPromoCost(c));
+  const settledReturns = state.returns.filter(r => r.status === 'zamkniete' && matchExportFilter(getReturnAccountingDate(r), filter));
+
+  const saleById = new Map(state.sales.map(s => [s.id, s]));
+  const saleByCode = new Map(state.sales.map(s => [String(s.saleCode || '').trim().toUpperCase(), s]));
 
   const byProduct = {};
+  const ensureProd = (name) => {
+    const key = (name || 'Inne').trim();
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0, returnsAmt: 0 };
+    return byProduct[key];
+  };
+
   salesInScope.forEach(s => {
-    const key = (s.product || 'Inne').trim();
-    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0 };
+    const v = ensureProd(s.product);
     const an = getSaleAnalytics(s);
-    byProduct[key].orders += 1;
-    byProduct[key].qty += Number(s.qty) || 0;
-    byProduct[key].gross += Number(s.price) || 0;
-    byProduct[key].ded += an.totalDeduction;
-    byProduct[key].cogs += Number(s.cogs) || 0;
+    v.orders += 1; v.qty += Number(s.qty) || 0; v.gross += Number(s.price) || 0;
+    v.ded += an.totalDeduction; v.cogs += Number(s.cogs) || 0;
   });
   promoCostsInScope.forEach(c => {
     if (!c.product) return;
-    const key = c.product.trim();
-    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0 };
-    byProduct[key].promo += Number(c.amount) || 0;
+    ensureProd(c.product).promo += Number(c.amount) || 0;
+  });
+  settledReturns.forEach(r => {
+    const linked = (r.saleId && saleById.get(r.saleId)) || (r.saleCode && saleByCode.get(String(r.saleCode).trim().toUpperCase()));
+    const targetName = linked?.product || r.product;
+    if (!targetName) return;
+    ensureProd(targetName).returnsAmt += Number(r.amount) || 0;
   });
 
   return {
@@ -2402,29 +2384,29 @@ function buildTablesCSVBundle(filter) {
       ]
     ),
     produkty_kpi: toCsv(
-      ['produkt', 'transakcje', 'ilosc', 'brutto', 'potracenia', 'cogs', 'promo_olx', 'zysk_an', 'zysk_po_promo', 'marza_pct'],
+      ['produkt', 'transakcje', 'ilosc', 'brutto', 'zwroty_klientow', 'potracenia', 'cogs', 'promo_olx', 'zysk_an', 'zysk_po_promo', 'marza_pct'],
       Object.entries(byProduct).sort((a, b) => b[1].gross - a[1].gross).map(([name, v]) => {
-        const net = Math.max(0, v.gross - v.ded);
+        const net = Math.max(0, v.gross - v.ded - v.returnsAmt);
         const profit = net - v.cogs;
         const profitAfterPromo = profit - v.promo;
-        return [name, v.orders, v.qty, csvNum(v.gross), csvNum(v.ded), csvNum(v.cogs), csvNum(v.promo), csvNum(profit), csvNum(profitAfterPromo), csvPct(net > 0 ? (profitAfterPromo / net) * 100 : 0)];
+        return [
+          name, v.orders, v.qty, csvNum(v.gross), csvNum(-v.returnsAmt), csvNum(v.ded),
+          csvNum(v.cogs), csvNum(v.promo), csvNum(profit), csvNum(profitAfterPromo),
+          csvPct(net > 0 ? (profitAfterPromo / net) * 100 : 0)
+        ];
       })
     ),
     magazyn_snapshot: toCsv(
       ['produkt', 'sku', 'ilosc', 'prog', 'sr_koszt_fifo', 'kapital_fifo', 'wiek_najstarszej_partii_dni'],
       state.stock.map(s => {
-        const qty = getStockQty(s);
-        const val = getStockValue(s);
-        const age = getStockAgingInfo(s);
+        const qty = getStockQty(s), val = getStockValue(s), age = getStockAgingInfo(s);
         return [s.name, s.sku || '', qty, Number(s.low ?? 1), csvNum(qty > 0 ? val / qty : 0), csvNum(val), age.oldestLotAge ?? ''];
       })
     )
   };
 }
 
-function buildAuditCSV(filter) {
-  return buildLedgerCSV(filter);
-}
+function buildAuditCSV(filter) { return buildLedgerCSV(filter); }
 
 function openCsvExportModal() {
   const ym = state.ui.month || currentMonthISO();
@@ -2499,9 +2481,29 @@ function copyInvoicesForAccountant() {
   const text = list.map(s => `${s.date} | #${s.saleCode||s.id} | ${s.product} | ${fmt(s.price)} | NIP: ${s.nip||'brak'} | ${s.fvSent?'WYSŁANA':'DO WYSŁANIA'}`).join('\n');
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showMsg(`Skopiowano ${list.length} FV.`));
 }
-function resetAllData() { showConfirm('Wyczyścić WSZYSTKIE dane?', () => { pushUndo(); state = defaultState(); saveState(); renderAll(); }); }
+function resetAllData() {
+  document.getElementById('msgModalTitle').textContent = 'Reset wszystkich danych';
+  document.getElementById('msgModalBody').textContent = 'Ta operacja usunie wszystkie dane lokalne. Najpierw pobierz backup JSON, a potem wpisz RESET, aby potwierdzić.';
+  document.getElementById('msgModalCustom').innerHTML = `
+    <button type="button" class="btn btn-ghost btn-sm" style="margin-bottom:8px;" onclick="exportJSON()">📦 Pobierz backup JSON</button>
+    <input type="text" id="resetConfirmInput" placeholder="Wpisz RESET">
+  `;
+  const actions = document.getElementById('msgModalActions');
+  actions.innerHTML = '';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost'; cancelBtn.textContent = 'Anuluj'; cancelBtn.onclick = closeMsgModal;
+  const okBtn = document.createElement('button');
+  okBtn.className = 'btn btn-danger'; okBtn.textContent = 'Wyczyść wszystko';
+  okBtn.onclick = () => {
+    const val = (document.getElementById('resetConfirmInput')?.value || '').trim();
+    if (val !== 'RESET') return showMsg('Wpisz dokładnie RESET, aby wyczyścić dane.');
+    closeMsgModal(); pushUndo(); state = defaultState(); saveState(); renderAll();
+  };
+  actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+  document.getElementById('msgModal').classList.add('open');
+}
 
-/* ---------- CLOUD SYNC (SUPABASE + AUTO REFRESH) ---------- */
+/* ---------- CLOUD SYNC (SUPABASE + CONFLICT CHECK) ---------- */
 const CLOUD_CFG = {
   url: 'https://cqlvxspcjcpylxlavewr.supabase.co',
   anonKey: 'sb_publishable_H1c9oA3jelZvZtF3JCvITg_zyRUrXh1',
@@ -2510,6 +2512,7 @@ const CLOUD_CFG = {
 const AUTH_KEY = 'flipmanager_v3_auth';
 let syncTimer = null;
 let isSyncing = false;
+let cloudConflictPending = null;
 
 function getAuthSession() {
   try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { return null; }
@@ -2583,28 +2586,16 @@ function logoutCloud() {
 }
 async function cloudRequest(path, method = 'GET', body = null, token = null) {
   const baseUrl = String(CLOUD_CFG.url || '').replace(/\/+$/, '');
-  const headers = {
-    'apikey': CLOUD_CFG.anonKey,
-    'Content-Type': 'application/json'
-  };
+  const headers = { 'apikey': CLOUD_CFG.anonKey, 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  const res = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined
-  });
+  const res = await fetch(`${baseUrl}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.msg || data.message || data.error_description || `HTTP ${res.status}`);
   return data;
 }
 async function signInCloud(email, password) {
   const data = await cloudRequest('/auth/v1/token?grant_type=password', 'POST', { email, password });
-  const session = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || '',
-    user_id: data.user?.id,
-    email: data.user?.email || email
-  };
+  const session = { access_token: data.access_token, refresh_token: data.refresh_token || '', user_id: data.user?.id, email: data.user?.email || email };
   setAuthSession(session);
   return session;
 }
@@ -2612,12 +2603,7 @@ async function refreshCloudSession() {
   const current = getAuthSession();
   if (!current?.refresh_token) return null;
   const data = await cloudRequest('/auth/v1/token?grant_type=refresh_token', 'POST', { refresh_token: current.refresh_token });
-  const session = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || current.refresh_token,
-    user_id: data.user?.id || current.user_id,
-    email: data.user?.email || current.email
-  };
+  const session = { access_token: data.access_token, refresh_token: data.refresh_token || current.refresh_token, user_id: data.user?.id || current.user_id, email: data.user?.email || current.email };
   setAuthSession(session);
   return session;
 }
@@ -2629,10 +2615,28 @@ function scheduleCloudPush() {
   setSyncBadge('☁️ Zapis...', 'badge-amber');
   syncTimer = setTimeout(() => syncCloudNow(true), 800);
 }
-async function syncCloudNow(silent = false, retried = false) {
+function applyConflictChoice(choice) {
+  if (!cloudConflictPending) return;
+  const remote = cloudConflictPending;
+  cloudConflictPending = null;
+  if (choice === 'remote') {
+    pushUndo();
+    state = migrateState(remote.payload);
+    state._updatedAt = remote.updatedAt;
+    lastKnownRemoteUpdatedAt = remote.updatedAt;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    renderAll();
+    setSyncBadge('☁️ Zsynchron.', 'badge-green');
+    showMsg('Załadowano wersję z chmury.');
+  } else {
+    lastKnownRemoteUpdatedAt = remote.updatedAt;
+    syncCloudNow(false, false, true);
+  }
+}
+async function syncCloudNow(silent = false, retried = false, forcePush = false) {
   if (!CLOUD_CFG.enabled || !CLOUD_CFG.url || !CLOUD_CFG.anonKey) {
     setSyncBadge('☁️ Lokalnie');
-    if (!silent) showMsg('Uzupełnij CLOUD_CFG (url, anonKey, enabled: true), aby włączyć synchronizację.');
+    if (!silent) showMsg('Uzupełnij CLOUD_CFG, aby włączyć synchronizację.');
     return;
   }
   let session = getAuthSession();
@@ -2653,9 +2657,24 @@ async function syncCloudNow(silent = false, retried = false) {
     const localUpdated = Number(state._updatedAt) || 0;
     const remoteUpdated = remote?.updated_at ? Date.parse(remote.updated_at) : 0;
 
-    if (remote && remoteUpdated > localUpdated) {
+    const hasDiverged = remote && !forcePush && remoteUpdated > localUpdated && lastKnownRemoteUpdatedAt > 0 && remoteUpdated !== lastKnownRemoteUpdatedAt && localUpdated > lastKnownRemoteUpdatedAt;
+    if (hasDiverged) {
+      cloudConflictPending = { payload: remote.payload, updatedAt: remoteUpdated };
+      setSyncBadge('⚡ Konflikt', 'badge-amber');
+      if (!silent) {
+        showConfirm(
+          `Wykryto konflikt synchronizacji (zdalna wersja: ${new Date(remoteUpdated).toLocaleString('pl-PL')}). Kliknij Potwierdź, aby nadpisać lokalne dane wersją z chmury, lub Anuluj i użyj Sync z wymuszeniem, jeśli wolisz lokalne.`,
+          () => applyConflictChoice('remote'),
+          'Konflikt synchronizacji'
+        );
+      }
+      return;
+    }
+
+    if (remote && remoteUpdated > localUpdated && !forcePush) {
       state = migrateState(remote.payload);
       state._updatedAt = remoteUpdated;
+      lastKnownRemoteUpdatedAt = remoteUpdated;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
     } else {
@@ -2677,6 +2696,7 @@ async function syncCloudNow(silent = false, retried = false) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || errData.msg || `HTTP ${res.status}`);
       }
+      lastKnownRemoteUpdatedAt = Date.parse(nowIso);
     }
     setSyncBadge('☁️ Zsynchron.', 'badge-green');
     if (!silent) showMsg('Zsynchronizowano z chmurą.');
@@ -2685,10 +2705,7 @@ async function syncCloudNow(silent = false, retried = false) {
     if (!retried && /jwt expired/i.test(msg)) {
       try {
         const refreshed = await refreshCloudSession();
-        if (refreshed?.access_token) {
-          isSyncing = false;
-          return syncCloudNow(silent, true);
-        }
+        if (refreshed?.access_token) { isSyncing = false; return syncCloudNow(silent, true, forcePush); }
       } catch {}
     }
     setSyncBadge('⚠️ Offline', 'badge-red');
@@ -2704,12 +2721,8 @@ async function syncCloudNow(silent = false, retried = false) {
   onCostKindChange(); onOrderTypeChange(); onSaleShippingToggle(); syncHistoryButtons(); renderAll(); syncAuthBlur();
   if (CLOUD_CFG.enabled && CLOUD_CFG.url && CLOUD_CFG.anonKey) {
     const s = getAuthSession();
-    if (s?.access_token) {
-      syncCloudNow(true);
-    } else {
-      setSyncBadge('🔐 Zaloguj', 'badge-amber');
-      openCloudAuthModal();
-    }
+    if (s?.access_token) syncCloudNow(true);
+    else { setSyncBadge('🔐 Zaloguj', 'badge-amber'); openCloudAuthModal(); }
   }
 })();
 </script>

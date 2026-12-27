@@ -124,6 +124,13 @@
   label.check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; margin: 6px 0; }
   label.check input { width: auto; }
 
+  .channel-chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .channel-chip {
+    background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 9px; padding: 5px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  }
+  .channel-chip.active { background: var(--accent); color: #06131f; border-color: var(--accent); }
+
   .btn {
     background: var(--accent); color: #06131f; border: none;
     border-radius: 10px; padding: 8px 13px; font-weight: 700;
@@ -339,9 +346,28 @@
     </div>
 
     <div class="card">
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div>
+          <label class="field">Zatwierdź z zamówienia (opcjonalnie — zamknie zamówienie)</label>
+          <select id="sOrderSelect" onchange="onSelectSaleOrder(this.value)">
+            <option value="">— brak (wpisz ręcznie) —</option>
+          </select>
+        </div>
+        <div id="sOrderHint" style="font-size:0.78rem; color:var(--muted); display:flex; align-items:flex-end; padding-bottom:6px;">
+          Wybór zamówienia uzupełni produkt, cenę, NIP i notatkę.
+        </div>
+      </div>
+
       <div class="grid-2">
         <div><label class="field">Data sprzedaży</label><input type="date" id="sDate"></div>
-        <div><label class="field">Kanał (Allegro, OLX, FB...)</label><input type="text" id="sChannel" placeholder="np. OLX"></div>
+        <div>
+          <label class="field">Kanał (Allegro, OLX, FB...)</label>
+          <input type="text" id="sChannel" placeholder="np. OLX" oninput="syncChannelChips()">
+          <div class="channel-chips" id="sChannelChips">
+            <button type="button" class="channel-chip" data-channel="OLX" onclick="setSaleChannel('OLX')">OLX</button>
+            <button type="button" class="channel-chip" data-channel="FB" onclick="setSaleChannel('FB')">FB</button>
+          </div>
+        </div>
         <div>
           <label class="field">Produkt z magazynu</label>
           <input type="text" id="sStockFilter" list="sStockDatalist" placeholder="Wpisz nazwę lub SKU..." oninput="onStockFilterInput(this.value)">
@@ -772,7 +798,7 @@
       <ul class="help-list">
         <li><b>Start:</b> skrót księgowości i analizy, raport dobowy (z kopiowaniem pod kasę fiskalną) oraz klikalne kafelki zadań.</li>
         <li><b>Zakupy (PZ):</b> rejestracja dostaw. Możesz przyjąć towar na magazyn od razu lub przyciskiem <b>✅ Przyjmij</b> (tworzy partię FIFO).</li>
-        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Wybór partii działa automatycznie (FIFO) lub ręcznie. Sekcja potrąceń obsługuje wysyłkę oraz kwotę po prowizji OLX.</li>
+        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Możesz wybrać otwarte zamówienie z listy (<b>Zatwierdź z zamówienia</b>), co uzupełni pola i automatycznie zamknie zamówienie po kliknięciu <b>Dodaj sprzedaż</b>. Szybkie kafelki <b>OLX</b> i <b>FB</b> ułatwiają wybór kanału.</li>
         <li><b>Magazyn:</b> stan ciągły na partiach FIFO, kapitał FIFO, próg niskiego stanu, filtr zalegania &gt;14 dni oraz pasek kontrolny (zerowe/ujemne stany i porównanie z przyjętymi PZ).</li>
         <li><b>Zwroty:</b> 2-etapowy zwrot klienta (<b>📦 Wrócił</b> → <b>💸 Rozlicz</b>, z powiązaniem po ID sprzedaży) oraz zwroty do dostawcy. Filtry pozwalają oddzielić otwarte od rozliczonych.</li>
         <li><b>Koszty:</b> typy <b>Stały</b>, <b>OLX ogłoszenia</b> i <b>OLX odświeżenia</b>. Przy typach OLX pojawia się wybór/wpisanie produktu do liczenia opłacalności; przy zmianie na stały automatyczne podpowiedzi OLX znikają. Nad listą widać sumę aktualnego filtra (wygodne pod fakturę OLX).</li>
@@ -1219,6 +1245,66 @@ function setOrderFilter(kind, val) {
 function setCostFilter(kind) { state.ui.costKindFilter = kind || 'all'; saveState(); renderAll(); }
 function setReturnFilter(status) { state.ui.retStatusFilter = status || 'all'; saveState(); renderAll(); }
 
+function setSaleChannel(name) {
+  const inp = document.getElementById('sChannel');
+  if (inp) inp.value = name;
+  syncChannelChips();
+}
+function syncChannelChips() {
+  const cur = (document.getElementById('sChannel')?.value || '').trim().toUpperCase();
+  document.querySelectorAll('#sChannelChips .channel-chip').forEach(btn => {
+    btn.classList.toggle('active', (btn.dataset.channel || '').toUpperCase() === cur);
+  });
+}
+
+function syncSaleOrderSelector() {
+  const sel = document.getElementById('sOrderSelect');
+  if (!sel) return;
+  const prev = sel.value;
+  const openOrders = (state.notes || []).filter(n => (n.orderStatus || 'new') !== 'sent');
+  sel.innerHTML = `<option value="">— brak (wpisz ręcznie) —</option>` + openOrders.map(n => {
+    const label = [
+      n.product || n.fullName || 'Zamówienie',
+      n.type === 'pickup' ? 'Odbiór' : (n.type === 'dropshipping' ? 'DS' : 'Wysyłka'),
+      n.price ? fmt(n.price) : '',
+      n.date || ''
+    ].filter(Boolean).join(' • ');
+    return `<option value="${esc(n.id)}">${esc(label)}</option>`;
+  }).join('');
+  if (prev && openOrders.some(n => n.id === prev)) sel.value = prev;
+  else sel.value = '';
+}
+function onSelectSaleOrder(orderId) {
+  const hint = document.getElementById('sOrderHint');
+  const order = (state.notes || []).find(n => n.id === orderId);
+  if (!order) {
+    if (hint) hint.textContent = 'Wybór zamówienia uzupełni produkt, cenę, NIP i notatkę.';
+    return;
+  }
+  if (order.product) {
+    document.getElementById('sProduct').value = order.product;
+    const stockMatch = findStockItem(order.product);
+    if (stockMatch) {
+      document.getElementById('sStockSelect').value = stockMatch.id;
+      document.getElementById('sLotSelect').value = 'fifo';
+    }
+  }
+  if (order.price) document.getElementById('sPrice').value = Number(order.price).toFixed(2);
+  if (order.nip) document.getElementById('sNip').value = order.nip;
+
+  const paySel = document.getElementById('sPayment');
+  if (paySel) paySel.value = order.type === 'pickup' ? 'gotówka' : 'przelew';
+
+  const noteParts = [];
+  if (order.fullName) noteParts.push(order.fullName);
+  if (order.tracking) noteParts.push(order.tracking);
+  if (order.text) noteParts.push(order.text);
+  document.getElementById('sNote').value = noteParts.join(' • ');
+
+  if (hint) hint.textContent = `Powiązano z zamówieniem (${order.date || ''}) — po kliknięciu „Dodaj sprzedaż” zostanie zamknięte.`;
+  syncSaleSelectors();
+}
+
 function syncClearButtons() {
   const sq = document.getElementById('salesSearchQuery')?.value || '';
   document.getElementById('salesSearchClearX')?.classList.toggle('visible', !!sq);
@@ -1492,6 +1578,7 @@ function renderSaleLotHint() {
   renderSaleMarginPreview();
 }
 function addSale() {
+  const linkedOrderId = document.getElementById('sOrderSelect')?.value || '';
   const date = document.getElementById('sDate').value || todayISO();
   const channel = document.getElementById('sChannel').value.trim() || 'Inne';
   const product = document.getElementById('sProduct').value.trim();
@@ -1524,15 +1611,24 @@ function addSale() {
     if (item) cogs = (Number(item.lastUnitCost) || 0) * qty;
   }
   const usedCodes = new Set(state.sales.map(s => String(s.saleCode || '').trim().toUpperCase()).filter(Boolean));
+  const finalNote = linkedOrderId && !note.includes('Zamówienie') ? (note ? `${note} • Zamówienie` : 'Zamówienie') : note;
   state.sales.unshift({
     id: uid(), saleCode: generateSaleCode(date, usedCodes), date, channel, product, qty, price,
     purchaseDate: manualPurchaseDate || purchaseDates.join(', '), purchaseDates, cogs,
-    unitCost: qty > 0 ? cogs / qty : cogs, usedFifo, deductedStock: !!deductStock, payment, nip, note,
+    unitCost: qty > 0 ? cogs / qty : cogs, usedFifo, deductedStock: !!deductStock, payment, nip, note: finalNote,
+    linkedOrderId,
     hasShipping, analyticsMode, shippingCost, netAfterOlxFee, reqFv, hadInvoice: !!reqFv, fvSent: false,
     codDone: payment !== 'pobranie', codReturned: false
   });
+  if (linkedOrderId) {
+    const ord = state.notes.find(n => n.id === linkedOrderId);
+    if (ord) ord.orderStatus = 'sent';
+    document.getElementById('sOrderSelect').value = '';
+    onSelectSaleOrder('');
+  }
   document.getElementById('sProduct').value = ''; document.getElementById('sPrice').value = ''; document.getElementById('sNip').value = ''; document.getElementById('sNote').value = '';
   document.getElementById('sHasShipping').checked = false; onSaleShippingToggle(); document.getElementById('sReqFv').checked = false;
+  syncChannelChips();
   saveState(); renderAll();
 }
 function toggleSaleFlag(id, key) { const s = state.sales.find(x => x.id === id); if (!s) return; pushUndo(); s[key] = !s[key]; saveState(); renderAll(); }
@@ -2180,7 +2276,7 @@ function renderOlxRoiCard(ym) {
 
 /* ---------- RENDER ALL ---------- */
 function renderAll() {
-  ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons();
+  ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons(); syncChannelChips(); syncSaleOrderSelector();
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
@@ -2249,7 +2345,7 @@ function renderAll() {
   document.getElementById('salesList').innerHTML = salesFiltered.length ? salesFiltered.map(s => {
     const an = getSaleAnalytics(s), code = s.saleCode || s.id;
     const isCodUnclaimedBtn = s.payment === 'pobranie' && !s.codReturned;
-    return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(code)}')">#${esc(code)}</span> ${esc(s.product)} (${s.qty} szt.) ${s.codReturned?`<span class="badge badge-red">Nieodebrane</span>`:''} ${s.reqFv?`<span class="badge ${s.fvSent?'badge-green':'badge-amber'}">FV</span>`:''} ${an.totalDeduction>0?`<span class="badge badge-blue">-${fmt(an.totalDeduction)}</span>`:''}</div><div class="item-meta">${s.date} • ${esc(s.channel)} • ${esc(s.payment)}${s.nip?` • NIP: ${esc(s.nip)}`:''}</div></div><div class="item-right"><div class="pos" style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">${isCodUnclaimedBtn?`<button class="btn btn-warn btn-sm" onclick="openCodUnclaimedModal('${s.id}')">📦 Nieodebrane</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openEditSale('${s.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Usuń</button></div></div></div>`;
+    return `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(code)}')">#${esc(code)}</span> ${esc(s.product)} (${s.qty} szt.) ${s.linkedOrderId?`<span class="badge badge-blue">Zamówienie</span>`:''} ${s.codReturned?`<span class="badge badge-red">Nieodebrane</span>`:''} ${s.reqFv?`<span class="badge ${s.fvSent?'badge-green':'badge-amber'}">FV</span>`:''} ${an.totalDeduction>0?`<span class="badge badge-blue">-${fmt(an.totalDeduction)}</span>`:''}</div><div class="item-meta">${s.date} • ${esc(s.channel)} • ${esc(s.payment)}${s.nip?` • NIP: ${esc(s.nip)}`:''}${s.note?` • ${esc(s.note)}`:''}</div></div><div class="item-right"><div class="pos" style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">${isCodUnclaimedBtn?`<button class="btn btn-warn btn-sm" onclick="openCodUnclaimedModal('${s.id}')">📦 Nieodebrane</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openEditSale('${s.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteSale('${s.id}')">Usuń</button></div></div></div>`;
   }).join('') : '<div class="empty">Brak sprzedaży.</div>';
 
   // PZ

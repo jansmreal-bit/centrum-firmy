@@ -558,14 +558,27 @@
 
   <!-- 6. KOSZTY -->
   <section id="tab-costs" class="tab-panel">
-    <h2>💸 Koszty stałe / operacyjne</h2>
+    <h2>💸 Koszty stałe / operacyjne / OLX promo</h2>
     <div class="filter-bar" id="filter-costs"></div>
 
     <div class="card">
       <div class="grid-2">
         <div><label class="field">Data</label><input type="date" id="cDate"></div>
+        <div>
+          <label class="field">Typ kosztu</label>
+          <select id="cKind" onchange="onCostKindChange()">
+            <option value="fixed">Koszt stały / operacyjny</option>
+            <option value="olx_ads">OLX — zakup ogłoszeń / pakiet</option>
+            <option value="olx_promo">OLX — promowanie / podbicia</option>
+          </select>
+        </div>
         <div><label class="field">Kategoria</label><input type="text" id="cCat" placeholder="np. Pakowanie, Prowizje, Reklama"></div>
         <div><label class="field">Kwota (zł)</label><input type="number" step="0.01" id="cAmount" placeholder="0.00"></div>
+        <div id="cProductWrap" style="display:none;">
+          <label class="field">Produkt / SKU (opcjonalnie, do ROI OLX)</label>
+          <input type="text" id="cProduct" list="cProductDatalist" placeholder="puste = promocja ogólna OLX">
+          <datalist id="cProductDatalist"></datalist>
+        </div>
         <div><label class="field">Opis</label><input type="text" id="cDesc" placeholder="opcjonalnie"></div>
       </div>
       <button class="btn" style="width:100%; justify-content:center; margin-top:10px" onclick="addCost()">Dodaj koszt</button>
@@ -604,6 +617,16 @@
 
     <h3>🔬 Analiza (po potrąceniach wysyłka/OLX oraz COGS FIFO)</h3>
     <div class="summary-strip" id="sumAnalyticsStrip"></div>
+
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <h3 style="margin:0; color:var(--text);">📣 OLX — opłacalność ogłoszeń i promocji (ROI / POAS)</h3>
+        <select id="olxRoiProductFilter" style="width:auto; max-width:240px; padding:5px 8px; font-size:0.8rem;" onchange="renderAll()">
+          <option value="">Cały kanał OLX</option>
+        </select>
+      </div>
+      <div id="sumOlxRoiBody"></div>
+    </div>
 
     <div class="card">
       <h3>Rozbicie po kanałach (Księgowość brutto vs Analiza po potrąceniach)</h3>
@@ -705,7 +728,7 @@
     <div class="card">
       <h3>1. Księgowość vs Analiza</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
-        Księgowość obejmuje kwoty brutto sprzedaży (minus rozliczone zwroty), PZ, koszty stałe oraz rozliczone zwroty do dostawcy.
+        Księgowość obejmuje kwoty brutto sprzedaży (minus rozliczone zwroty), PZ, koszty stałe/OLX oraz rozliczone zwroty do dostawcy.
         Analiza uwzględnia potrącenia (wysyłka / prowizja OLX) w przychodzie analitycznym oraz COGS FIFO.
       </p>
     </div>
@@ -1416,37 +1439,21 @@ function openCodUnclaimedModal(id) {
       addLotToStock(s.product, s.qty, unitCost);
     }
     state.returns.unshift({
-      id: uid(),
-      saleId: s.id,
-      saleCode: code,
-      saleDate: s.date || retDate,
-      date: retDate,
-      settledDate: retDate,
-      product: s.product,
-      qty: Number(s.qty) || 1,
-      amount: Number(s.price) || 0,
-      reason: 'Nieodebrane pobranie (cofnięty paragon)',
-      status: 'zamkniete',
-      restock: true,
-      restockUnitCost: unitCost
+      id: uid(), saleId: s.id, saleCode: code, saleDate: s.date || retDate,
+      date: retDate, settledDate: retDate, product: s.product, qty: Number(s.qty) || 1,
+      amount: Number(s.price) || 0, reason: 'Nieodebrane pobranie (cofnięty paragon)',
+      status: 'zamkniete', restock: true, restockUnitCost: unitCost
     });
     if (retShipCost > 0) {
       state.costs.unshift({
-        id: uid(),
-        date: retDate,
-        cat: 'Wysyłka / zwrot COD',
-        amount: retShipCost,
-        desc: `Nieodebrane pobranie #${code} (${s.product})`
+        id: uid(), date: retDate, kind: 'fixed', cat: 'Wysyłka / zwrot COD',
+        amount: retShipCost, product: s.product, desc: `Nieodebrane pobranie #${code} (${s.product})`
       });
     }
-    s.codReturned = true;
-    s.codDone = true;
+    s.codReturned = true; s.codDone = true;
     if (s.reqFv) s.hadInvoice = true;
-    s.reqFv = false;
-    s.fvSent = false;
-    saveState();
-    closeEditModal();
-    renderAll();
+    s.reqFv = false; s.fvSent = false;
+    saveState(); closeEditModal(); renderAll();
     showMsg(`Oznaczono #${code} jako nieodebrane. Towar wrócił na magazyn, a zwrot został rozliczony na dzień ${retDate}.`);
   };
   document.getElementById('editModal').classList.add('open');
@@ -1492,13 +1499,49 @@ function openEditSale(id) {
   };
   document.getElementById('editModal').classList.add('open');
 }
+
+function isOlxPromoCost(c) {
+  if (c?.kind === 'olx_promo' || c?.kind === 'olx_ads') return true;
+  const cat = String(c?.cat || '').toLowerCase();
+  return /olx.*(promo|oglosz|pakiet|wyr|podb)/.test(cat);
+}
+function getCostKindLabel(c) {
+  const k = c?.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
+  if (k === 'olx_ads') return 'OLX ogłoszenia';
+  if (k === 'olx_promo') return 'OLX promo';
+  return 'Stały';
+}
+function onCostKindChange() {
+  const kind = document.getElementById('cKind')?.value || 'fixed';
+  const isOlx = kind === 'olx_ads' || kind === 'olx_promo';
+  const wrap = document.getElementById('cProductWrap');
+  if (wrap) wrap.style.display = isOlx ? 'block' : 'none';
+  const catEl = document.getElementById('cCat');
+  if (catEl && isOlx && !catEl.value.trim()) {
+    catEl.value = kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — promowanie';
+  }
+}
 function openEditCost(id) {
   const c = state.costs.find(x => x.id === id); if (!c) return;
+  const kind = c.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
   document.getElementById('editModalTitle').textContent = '✏️ Edycja kosztu';
-  document.getElementById('editModalBody').innerHTML = `<div class="grid-2"><div><label class="field">Data</label><input type="date" id="edCDate" value="${esc(c.date)}"></div><div><label class="field">Kategoria</label><input type="text" id="edCCat" value="${esc(c.cat)}"></div><div><label class="field">Kwota</label><input type="number" step="0.01" id="edCAmount" value="${Number(c.amount)||0}"></div><div><label class="field">Opis</label><input type="text" id="edCDesc" value="${esc(c.desc||'')}"></div></div>`;
+  document.getElementById('editModalBody').innerHTML = `
+    <div class="grid-2">
+      <div><label class="field">Data</label><input type="date" id="edCDate" value="${esc(c.date)}"></div>
+      <div><label class="field">Typ</label><select id="edCKind"><option value="fixed" ${kind==='fixed'?'selected':''}>Stały</option><option value="olx_ads" ${kind==='olx_ads'?'selected':''}>OLX ogłoszenia</option><option value="olx_promo" ${kind==='olx_promo'?'selected':''}>OLX promo</option></select></div>
+      <div><label class="field">Kategoria</label><input type="text" id="edCCat" value="${esc(c.cat)}"></div>
+      <div><label class="field">Kwota</label><input type="number" step="0.01" id="edCAmount" value="${Number(c.amount)||0}"></div>
+      <div><label class="field">Produkt (opcjonalnie)</label><input type="text" id="edCProduct" value="${esc(c.product||'')}"></div>
+      <div><label class="field">Opis</label><input type="text" id="edCDesc" value="${esc(c.desc||'')}"></div>
+    </div>`;
   document.getElementById('editModalSaveBtn').onclick = () => {
-    pushUndo(); c.date = document.getElementById('edCDate').value || c.date; c.cat = document.getElementById('edCCat').value.trim() || 'Inne';
-    c.amount = Number(document.getElementById('edCAmount').value) || c.amount; c.desc = document.getElementById('edCDesc').value.trim();
+    pushUndo();
+    c.date = document.getElementById('edCDate').value || c.date;
+    c.kind = document.getElementById('edCKind').value || 'fixed';
+    c.cat = document.getElementById('edCCat').value.trim() || 'Inne';
+    c.amount = Number(document.getElementById('edCAmount').value) || c.amount;
+    c.product = document.getElementById('edCProduct').value.trim();
+    c.desc = document.getElementById('edCDesc').value.trim();
     saveState(); closeEditModal(); renderAll();
   };
   document.getElementById('editModal').classList.add('open');
@@ -1582,11 +1625,17 @@ function deleteAllegroReturn(id) {
   state.allegroReturns = state.allegroReturns.filter(x => x.id !== id); saveState(); renderAll();
 }
 function addCost() {
-  const date = document.getElementById('cDate').value || todayISO(), cat = document.getElementById('cCat').value.trim() || 'Inne';
-  const amount = Number(document.getElementById('cAmount').value) || 0, desc = document.getElementById('cDesc').value.trim();
+  const date = document.getElementById('cDate').value || todayISO();
+  const kind = document.getElementById('cKind')?.value || 'fixed';
+  const cat = document.getElementById('cCat').value.trim() || (kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : kind === 'olx_promo' ? 'OLX — promowanie' : 'Inne');
+  const amount = Number(document.getElementById('cAmount').value) || 0;
+  const product = (kind === 'olx_ads' || kind === 'olx_promo') ? (document.getElementById('cProduct')?.value || '').trim() : '';
+  const desc = document.getElementById('cDesc').value.trim();
   if (amount <= 0) return showMsg('Podaj kwotę kosztu.');
-  pushUndo(); state.costs.unshift({ id: uid(), date, cat, amount, desc });
-  document.getElementById('cCat').value = ''; document.getElementById('cAmount').value = ''; document.getElementById('cDesc').value = '';
+  pushUndo(); state.costs.unshift({ id: uid(), date, kind, cat, amount, product, desc });
+  document.getElementById('cCat').value = ''; document.getElementById('cAmount').value = '';
+  const pEl = document.getElementById('cProduct'); if (pEl) pEl.value = '';
+  document.getElementById('cDesc').value = '';
   saveState(); renderAll();
 }
 function deleteCost(id) { pushUndo(); state.costs = state.costs.filter(c => c.id !== id); saveState(); renderAll(); }
@@ -1757,13 +1806,15 @@ function calcMetricsForFilter(filter) {
   const allegroCostCredit = allegroRet.reduce((a, r) => a + (Number(r.amount) || 0), 0);
   const netRev = grossRev - retOut;
   const cogs = sales.reduce((a, s) => a + (Number(s.cogs) || 0), 0);
-  const fixedCosts = costs.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const olxPromoCosts = costs.filter(isOlxPromoCost).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const fixedCosts = costs.filter(c => !isOlxPromoCost(c)).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const allCostsSum = fixedCosts + olxPromoCosts;
   const pzTotal = pz.reduce((a, p) => a + (Number(p.total) || 0), 0);
 
-  const totalCosts = Math.max(0, pzTotal + fixedCosts - allegroCostCredit);
+  const totalCosts = Math.max(0, pzTotal + allCostsSum - allegroCostCredit);
   const netProfit = netRev - totalCosts;
   const margin = netRev > 0 ? (netProfit / netRev) * 100 : 0;
-  const cashflow = netRev - pzTotal - fixedCosts + allegroCostCredit;
+  const cashflow = netRev - pzTotal - allCostsSum + allegroCostCredit;
 
   let analSalesRev = 0, shippingTotal = 0, olxFeeTotal = 0;
   const channels = {};
@@ -1777,16 +1828,51 @@ function calcMetricsForFilter(filter) {
   });
   const deductionsTotal = shippingTotal + olxFeeTotal;
   const netRevAnal = analSalesRev - retOut;
-  const totalCostsAnal = Math.max(0, cogs + fixedCosts - allegroCostCredit);
+  const totalCostsAnal = Math.max(0, cogs + allCostsSum - allegroCostCredit);
   const netProfitAnal = netRevAnal - totalCostsAnal;
   const marginAnal = netRevAnal > 0 ? (netProfitAnal / netRevAnal) * 100 : 0;
 
   return {
-    grossRev, retOut, netRev, allegroCostCredit, cogs, fixedCosts, pzTotal, totalCosts, netProfit, margin, cashflow,
+    grossRev, retOut, netRev, allegroCostCredit, cogs, fixedCosts, olxPromoCosts, allCostsSum, pzTotal, totalCosts, netProfit, margin, cashflow,
     orders: sales.length, units: sales.reduce((a, s) => a + (Number(s.qty) || 0), 0),
     returnRate: grossRev > 0 ? (retOut / grossRev) * 100 : 0,
     shippingTotal, olxFeeTotal, deductionsTotal, netRevAnal, totalCostsAnal, netProfitAnal, marginAnal, channels
   };
+}
+
+function calcOlxPromoROI(filter, productFilter = '') {
+  const m = calcMetricsForFilter(filter);
+  const olxCh = m.channels?.['OLX'] || { revAnal: 0, profitAnal: 0, orders: 0 };
+  const costsInScope = state.costs.filter(c => {
+    if (!matchExportFilter(c.date, filter) || !isOlxPromoCost(c)) return false;
+    if (!productFilter) return true;
+    return String(c.product || '').trim().toLowerCase() === productFilter.trim().toLowerCase();
+  });
+  const promoCost = costsInScope.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+
+  let profitBase = olxCh.profitAnal;
+  let revBase = olxCh.revAnal;
+  let ordersBase = olxCh.orders;
+
+  if (productFilter) {
+    const key = productFilter.trim().toLowerCase();
+    const sales = state.sales.filter(s =>
+      matchExportFilter(s.date, filter) &&
+      String(s.channel || '').trim().toLowerCase() === 'olx' &&
+      String(s.product || '').trim().toLowerCase() === key
+    );
+    revBase = sales.reduce((a, s) => a + getSaleAnalytics(s).netRevenue, 0);
+    const cogsBase = sales.reduce((a, s) => a + (Number(s.cogs) || 0), 0);
+    profitBase = revBase - cogsBase;
+    ordersBase = sales.length;
+  }
+
+  const profitAfterPromo = profitBase - promoCost;
+  const avgProfitPerOrder = ordersBase > 0 ? profitBase / ordersBase : 0;
+  const breakEvenOrders = avgProfitPerOrder > 0 ? Math.ceil(promoCost / avgProfitPerOrder) : null;
+  const poas = promoCost > 0 ? profitBase / promoCost : null;
+
+  return { promoCost, revBase, profitBase, profitAfterPromo, ordersBase, breakEvenOrders, poas };
 }
 
 function calcMonthMetrics(ym, ignoreDateFilter = false) {
@@ -1800,7 +1886,7 @@ function renderSummaryStripHTML(k, mode = 'accounting') {
   if (mode === 'analytics') {
     return `
       <div class="kpi-box"><div class="kpi-label">Przychód po potrąceniach</div><div class="kpi-val info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
-      <div class="kpi-box"><div class="kpi-label">COGS + stałe (bez dubla)</div><div class="kpi-val">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">COGS + stałe/OLX</div><div class="kpi-val">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)} • OLX: ${fmt(k.olxPromoCosts)}</div></div>
       <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div></div>
       <div class="kpi-box"><div class="kpi-label">Marża (analiza)</div><div class="kpi-val ${k.marginAnal>=0?'pos':'neg'}">${fmtPct(k.marginAnal)}</div></div>`;
   }
@@ -1808,7 +1894,7 @@ function renderSummaryStripHTML(k, mode = 'accounting') {
     <div class="kpi-box"><div class="kpi-label">Sprzedaż brutto (ks.)</div><div class="kpi-val">${fmt(k.grossRev)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zwroty klientów</div><div class="kpi-val warn">${fmtPct(k.returnRate)}</div><div class="kpi-sub">-${fmt(k.retOut)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Przychód netto (ks.)</div><div class="kpi-val info">${fmt(k.netRev)}</div></div>
-    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ + stałe − zw. dost.</div></div>
+    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ + stałe/OLX − zw. dost.</div></div>
     <div class="kpi-box"><div class="kpi-label">Zysk (księgowość)</div><div class="kpi-val ${k.netProfit>=0?'pos':'neg'}">${fmt(k.netProfit)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Cashflow</div><div class="kpi-val ${k.cashflow>=0?'pos':'neg'}">${fmt(k.cashflow)}</div></div>`;
 }
@@ -1821,12 +1907,46 @@ function renderChannelsHTML(channels) {
   </tbody></table>`;
 }
 
+function renderOlxRoiCard(ym) {
+  const filter = hasActiveDateFilter()
+    ? { scope: 'range', from: state.ui.dateExact || state.ui.dateFrom, to: state.ui.dateExact || state.ui.dateTo }
+    : { scope: 'month', month: ym };
+  const sel = document.getElementById('olxRoiProductFilter');
+  const prevProd = sel?.value || '';
+  const olxProducts = [...new Set([
+    ...state.sales.filter(s => matchExportFilter(s.date, filter) && String(s.channel || '').trim().toLowerCase() === 'olx').map(s => (s.product || '').trim()),
+    ...state.costs.filter(c => matchExportFilter(c.date, filter) && isOlxPromoCost(c) && c.product).map(c => (c.product || '').trim())
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
+  if (sel) {
+    sel.innerHTML = `<option value="">Cały kanał OLX</option>` + olxProducts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    sel.value = olxProducts.includes(prevProd) ? prevProd : '';
+  }
+  const roi = calcOlxPromoROI(filter, sel?.value || '');
+  const poasText = roi.poas === null ? '—' : roi.poas.toFixed(2) + 'x';
+  const poasCls = roi.poas === null ? '' : (roi.poas >= 1.5 ? 'pos' : roi.poas >= 1 ? 'warn' : 'neg');
+  const beText = roi.promoCost <= 0 ? '—' : (roi.breakEvenOrders !== null ? `${roi.breakEvenOrders} zam.` : 'brak zysku/zam.');
+  document.getElementById('sumOlxRoiBody').innerHTML = `
+    <div class="grid-4">
+      <div class="kpi-box"><div class="kpi-label">Ogłoszenia / Promo OLX</div><div class="kpi-val warn">${fmt(roi.promoCost)}</div><div class="kpi-sub">zysk OLX przed promo: ${fmt(roi.profitBase)}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Zysk po promo OLX</div><div class="kpi-val ${roi.profitAfterPromo>=0?'pos':'neg'}">${fmt(roi.profitAfterPromo)}</div><div class="kpi-sub">zamówień OLX: ${roi.ordersBase}</div></div>
+      <div class="kpi-box"><div class="kpi-label">POAS (zysk / promo)</div><div class="kpi-val ${poasCls}">${poasText}</div><div class="kpi-sub">${roi.poas === null ? 'brak kosztów promo' : (roi.poas >= 1 ? 'powyżej progu' : 'poniżej progu')}</div></div>
+      <div class="kpi-box"><div class="kpi-label">Próg opłacalności</div><div class="kpi-val info">${beText}</div><div class="kpi-sub">min. sprzedaży na zwrot promo</div></div>
+    </div>`;
+}
+
 /* ---------- RENDER ALL ---------- */
 function renderAll() {
   ensureSaleCodes(state.sales); syncClearButtons(); syncHistoryButtons();
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
+
+  // Datalista produktów do kosztów OLX
+  const cDl = document.getElementById('cProductDatalist');
+  if (cDl) {
+    const names = [...new Set([...state.stock.map(s => s.name), ...state.sales.map(s => s.product)].filter(Boolean))];
+    cDl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
+  }
 
   const fvQueue = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent && (!dateScoped || matchDateFilter(s.date)));
   const codQueue = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && !s.codReturned && (!dateScoped || matchDateFilter(s.date)));
@@ -1842,11 +1962,11 @@ function renderAll() {
   const k = calcMonthMetrics(ym);
   document.getElementById('dashAccountingGrid').innerHTML = `
     <div class="kpi-box"><div class="kpi-label">Przychód netto (ks.)</div><div class="kpi-val lg info">${fmt(k.netRev)}</div><div class="kpi-sub">brutto: ${fmt(k.grossRev)} • zwroty: -${fmt(k.retOut)}</div></div>
-    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val lg warn">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ: ${fmt(k.pzTotal)} • Stałe: ${fmt(k.fixedCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Koszty (księgowość)</div><div class="kpi-val lg warn">${fmt(k.totalCosts)}</div><div class="kpi-sub">PZ: ${fmt(k.pzTotal)} • Stałe/OLX: ${fmt(k.allCostsSum)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zysk (księgowość)</div><div class="kpi-val lg ${k.netProfit>=0?'pos':'neg'}">${fmt(k.netProfit)}</div><div class="kpi-sub">bez COGS i potrąceń</div></div>`;
   document.getElementById('dashAnalyticsGrid').innerHTML = `
     <div class="kpi-box"><div class="kpi-label">Przychód po potrąc. (an.)</div><div class="kpi-val lg info">${fmt(k.netRevAnal)}</div><div class="kpi-sub">potrącenia: -${fmt(k.deductionsTotal)}</div></div>
-    <div class="kpi-box"><div class="kpi-label">COGS + stałe (an.)</div><div class="kpi-val lg warn">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)} • Stałe: ${fmt(k.fixedCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">COGS + stałe/OLX (an.)</div><div class="kpi-val lg warn">${fmt(k.totalCostsAnal)}</div><div class="kpi-sub">COGS: ${fmt(k.cogs)} • OLX: ${fmt(k.olxPromoCosts)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zysk (analiza)</div><div class="kpi-val lg ${k.netProfitAnal>=0?'pos':'neg'}">${fmt(k.netProfitAnal)}</div><div class="kpi-sub">marża: ${fmtPct(k.marginAnal)}</div></div>`;
 
   renderDailyRevenueCard(ym);
@@ -1863,9 +1983,11 @@ function renderAll() {
 
   document.getElementById('sumAccountingStrip').innerHTML = renderSummaryStripHTML(k, 'accounting');
   document.getElementById('sumAnalyticsStrip').innerHTML = renderSummaryStripHTML(k, 'analytics');
+  renderOlxRoiCard(ym);
   document.getElementById('sumChannels').innerHTML = renderChannelsHTML(k.channels);
   document.getElementById('sumDetails').innerHTML = `
     <div class="kpi-box"><div class="kpi-label">Koszty stałe</div><div class="kpi-val">${fmt(k.fixedCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Ogłoszenia / Promo OLX</div><div class="kpi-val warn">${fmt(k.olxPromoCosts)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zakupy PZ</div><div class="kpi-val warn">${fmt(k.pzTotal)}</div></div>
     <div class="kpi-box"><div class="kpi-label">COGS (FIFO)</div><div class="kpi-val">${fmt(k.cogs)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Kapitał FIFO</div><div class="kpi-val info">${fmt(stockCapital)}</div></div>`;
@@ -1919,7 +2041,10 @@ function renderAll() {
 
   const cMode = state.ui.modes.costs;
   const costsFiltered = state.costs.filter(c => dateScoped ? matchDateFilter(c.date) : (cMode === 'month' ? c.date.slice(0,7) === ym : true));
-  document.getElementById('costsList').innerHTML = costsFiltered.length ? costsFiltered.map(c => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(c.cat)}</div><div class="item-meta">${c.date}${c.desc?` • ${esc(c.desc)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(c.amount)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditCost('${c.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteCost('${c.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak kosztów.</div>';
+  document.getElementById('costsList').innerHTML = costsFiltered.length ? costsFiltered.map(c => {
+    const isPromo = isOlxPromoCost(c);
+    return `<div class="item-row"><div class="item-main"><div class="item-title">${esc(c.cat)} <span class="badge ${isPromo?'badge-amber':'badge-blue'}">${esc(getCostKindLabel(c))}</span>${c.product?` <span class="badge">${esc(c.product)}</span>`:''}</div><div class="item-meta">${c.date}${c.desc?` • ${esc(c.desc)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(c.amount)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditCost('${c.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteCost('${c.id}')">Usuń</button></div></div></div>`;
+  }).join('') : '<div class="empty">Brak kosztów.</div>';
 
   const invFiltered = getFilteredInvoices();
   document.getElementById('invoicesList').innerHTML = invFiltered.length ? invFiltered.map(s => `<div class="item-row"><div class="item-main"><div class="item-title"><span class="badge badge-id" onclick="copySaleCode('${esc(s.saleCode||s.id)}')">#${esc(s.saleCode||s.id)}</span> ${esc(s.product)} <span class="badge ${s.fvSent?'badge-green':'badge-amber'}">${s.fvSent?'Wysłana':'Do wysłania'}</span></div><div class="item-meta">${s.date} • NIP: ${esc(s.nip||'brak')}</div></div><div class="item-right"><div style="font-weight:800">${fmt(s.price)}</div><div style="display:flex;gap:5px;"><button class="btn btn-sm ${s.fvSent?'btn-ghost':'btn-green'}" onclick="toggleSaleFlag('${s.id}','fvSent')">${s.fvSent?'Cofnij':'Wyślij'}</button><button class="btn btn-danger btn-sm" onclick="deleteInvoice('${s.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak faktur.</div>';
@@ -2037,11 +2162,12 @@ function buildLedgerCSV(filter) {
 
   state.costs.filter(c => matchExportFilter(c.date, filter)).forEach(c => {
     const amt = Number(c.amount) || 0;
+    const isPromo = isOlxPromoCost(c);
     rows.push([
-      'KOSZT', (c.date || '').slice(0, 7), c.date || '', '', c.id, '',
-      c.cat || 'Inne', c.desc || c.cat || '', '', 0,
+      isPromo ? 'PROMO_OLX' : 'KOSZT', (c.date || '').slice(0, 7), c.date || '', '', c.id, '',
+      isPromo ? 'OLX' : (c.cat || 'Inne'), c.product || c.desc || c.cat || '', '', 0,
       csvNum(0), csvNum(0), csvNum(0), csvNum(0), csvNum(amt), csvNum(-amt),
-      '', 'ksiegowany', '', '', c.desc || ''
+      '', 'ksiegowany', c.kind || (isPromo ? 'olx_promo' : 'fixed'), '', c.desc || c.cat || ''
     ]);
   });
 
@@ -2053,11 +2179,12 @@ function buildTablesCSVBundle(filter) {
   ensureSaleCodes(state.sales);
   const k = calcMetricsForFilter(filter);
   const salesInScope = state.sales.filter(s => matchExportFilter(s.date, filter));
+  const promoCostsInScope = state.costs.filter(c => matchExportFilter(c.date, filter) && isOlxPromoCost(c));
 
   const byProduct = {};
   salesInScope.forEach(s => {
     const key = (s.product || 'Inne').trim();
-    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0 };
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0 };
     const an = getSaleAnalytics(s);
     byProduct[key].orders += 1;
     byProduct[key].qty += Number(s.qty) || 0;
@@ -2065,24 +2192,32 @@ function buildTablesCSVBundle(filter) {
     byProduct[key].ded += an.totalDeduction;
     byProduct[key].cogs += Number(s.cogs) || 0;
   });
+  promoCostsInScope.forEach(c => {
+    if (!c.product) return;
+    const key = c.product.trim();
+    if (!byProduct[key]) byProduct[key] = { orders: 0, qty: 0, gross: 0, ded: 0, cogs: 0, promo: 0 };
+    byProduct[key].promo += Number(c.amount) || 0;
+  });
 
   return {
     podsumowanie: toCsv(
       ['metryka', 'ksiegowosc', 'analiza', 'uwagi'],
       [
         ['przychod_netto', csvNum(k.netRev), csvNum(k.netRevAnal), 'brutto-zwroty vs po potraceniach'],
-        ['koszty_razem', csvNum(k.totalCosts), csvNum(k.totalCostsAnal), 'PZ+stale-zw.dost vs COGS+stale'],
+        ['koszty_razem', csvNum(k.totalCosts), csvNum(k.totalCostsAnal), 'PZ+stale+OLX-zw.dost vs COGS+stale+OLX'],
+        ['promo_olx', csvNum(k.olxPromoCosts), csvNum(k.olxPromoCosts), 'ogloszenia i promocje OLX'],
         ['zysk_netto', csvNum(k.netProfit), csvNum(k.netProfitAnal), ''],
         ['marza_pct', csvPct(k.margin), csvPct(k.marginAnal), ''],
         ['cashflow', csvNum(k.cashflow), '', '']
       ]
     ),
     produkty_kpi: toCsv(
-      ['produkt', 'transakcje', 'ilosc', 'brutto', 'potracenia', 'cogs', 'zysk_an', 'marza_pct'],
+      ['produkt', 'transakcje', 'ilosc', 'brutto', 'potracenia', 'cogs', 'promo_olx', 'zysk_an', 'zysk_po_promo', 'marza_pct'],
       Object.entries(byProduct).sort((a, b) => b[1].gross - a[1].gross).map(([name, v]) => {
         const net = Math.max(0, v.gross - v.ded);
         const profit = net - v.cogs;
-        return [name, v.orders, v.qty, csvNum(v.gross), csvNum(v.ded), csvNum(v.cogs), csvNum(profit), csvPct(net > 0 ? (profit / net) * 100 : 0)];
+        const profitAfterPromo = profit - v.promo;
+        return [name, v.orders, v.qty, csvNum(v.gross), csvNum(v.ded), csvNum(v.cogs), csvNum(v.promo), csvNum(profit), csvNum(profitAfterPromo), csvPct(net > 0 ? (profitAfterPromo / net) * 100 : 0)];
       })
     ),
     magazyn_snapshot: toCsv(
@@ -2384,7 +2519,7 @@ async function syncCloudNow(silent = false, retried = false) {
 (function init() {
   const today = todayISO();
   ['sDate','pDate','rDate','raDate','cDate'].forEach(id => { const el = document.getElementById(id); if (el && !el.value) el.value = today; });
-  onOrderTypeChange(); onSaleShippingToggle(); syncHistoryButtons(); renderAll(); syncAuthBlur();
+  onCostKindChange(); onOrderTypeChange(); onSaleShippingToggle(); syncHistoryButtons(); renderAll(); syncAuthBlur();
   if (CLOUD_CFG.enabled && CLOUD_CFG.url && CLOUD_CFG.anonKey) {
     const s = getAuthSession();
     if (s?.access_token) {

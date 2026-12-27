@@ -830,7 +830,7 @@
         <li><b>Faktury:</b> kolejka FV gotowych do wysyłki (dla pobrania dopiero po odebraniu i bez zwrotu). Kopiowanie dla księgowości i usuwanie wysłanych.</li>
         <li><b>COD:</b> pobrania z FV. Oznaczenie <b>📦 Nieodebrane</b> przywraca towar na magazyn, tworzy rozliczony zwrot i opcjonalnie dopisuje koszt powrotu paczki.</li>
         <li><b>Suma:</b> pełne podsumowanie, kanały, koszty OLX (z podziałem na ogłoszenia i odświeżenia) oraz karta opłacalności OLX z filtrem po produkcie i progiem opłacalności.</li>
-        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z wyborem produktu z magazynu jak w Sprzedaży, kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — dla wysyłki zwykłej gotówka jest zablokowana, dla dropshippingu zawsze przedpłata — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
+        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z edycją <b>✏️</b>, wyborem produktu z magazynu jak w Sprzedaży, kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — dla wysyłki zwykłej gotówka jest zablokowana, dla dropshippingu zawsze przedpłata — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
         <li><b>Sprawy:</b> lista bieżących tematów i priorytetów (Pilny / Normalny).</li>
       </ul>
     </div>
@@ -2112,6 +2112,154 @@ function addNote() {
 }
 function isPickupType(type) { return (type || 'pickup') === 'pickup'; }
 function toggleOrderStatus(id) { const n = state.notes.find(x => x.id === id); if (!n) return; pushUndo(); n.orderStatus = n.orderStatus === 'sent' ? 'new' : 'sent'; saveState(); renderAll(); }
+
+function onEditOrderTypeChange() {
+  const type = document.getElementById('edOType')?.value || 'pickup';
+  const isPickup = type === 'pickup';
+  const isShipping = type === 'shipping';
+  const isDrop = type === 'dropshipping';
+  const pWrap = document.getElementById('edOPickupFields');
+  const sWrap = document.getElementById('edOShippingFields');
+  if (pWrap) pWrap.style.display = isPickup ? 'grid' : 'none';
+  if (sWrap) sWrap.style.display = isPickup ? 'none' : 'block';
+  const paySel = document.getElementById('edOPayment');
+  if (paySel) {
+    const cashOpt = [...paySel.options].find(o => o.value === 'gotówka');
+    if (cashOpt) cashOpt.disabled = isShipping || isDrop;
+    if (isDrop) {
+      paySel.value = 'przelew';
+      paySel.disabled = true;
+    } else {
+      paySel.disabled = false;
+      if (isShipping && paySel.value === 'gotówka') paySel.value = 'przelew';
+      if (isPickup && paySel.value === 'przelew') paySel.value = 'gotówka';
+    }
+  }
+}
+function openEditOrder(id) {
+  const n = state.notes.find(x => x.id === id);
+  if (!n) return;
+  const type = n.type || 'pickup';
+  const payment = type === 'dropshipping'
+    ? 'przelew'
+    : (type === 'shipping' && n.payment === 'gotówka' ? 'przelew' : (n.payment || (type === 'pickup' ? 'gotówka' : 'przelew')));
+
+  document.getElementById('editModalTitle').textContent = '✏️ Edycja zamówienia';
+  document.getElementById('editModalBody').innerHTML = `
+    <div class="grid-2" style="margin-bottom:8px;">
+      <div>
+        <label class="field">Typ zamówienia</label>
+        <select id="edOType" onchange="onEditOrderTypeChange()">
+          <option value="pickup" ${type === 'pickup' ? 'selected' : ''}>Odbiór osobisty</option>
+          <option value="shipping" ${type === 'shipping' ? 'selected' : ''}>Wysyłka</option>
+          <option value="dropshipping" ${type === 'dropshipping' ? 'selected' : ''}>Dropshipping</option>
+        </select>
+      </div>
+      <div>
+        <label class="field">Produkt / SKU</label>
+        <input type="text" id="edOProduct" value="${esc(n.product || '')}">
+      </div>
+      <div>
+        <label class="field">Kanał sprzedaży</label>
+        <input type="text" id="edOChannel" value="${esc(n.channel || '')}" placeholder="np. OLX, FB">
+      </div>
+      <div>
+        <label class="field">Metoda płatności</label>
+        <select id="edOPayment">
+          <option value="gotówka" ${payment === 'gotówka' ? 'selected' : ''}>gotówka</option>
+          <option value="przelew" ${payment === 'przelew' ? 'selected' : ''}>przelew / przedpłata</option>
+          <option value="pobranie" ${payment === 'pobranie' ? 'selected' : ''}>za pobraniem (COD)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="edOPickupFields" class="grid-2">
+      <div><label class="field">Sposób kontaktu *</label><input type="text" id="edOContact" value="${esc(n.contact || '')}"></div>
+      <div><label class="field">Kiedy przyjedzie *</label><input type="text" id="edOPickupWhen" value="${esc(n.pickupWhen || '')}"></div>
+    </div>
+
+    <div id="edOShippingFields" style="display:none;">
+      <div class="grid-2">
+        <div><label class="field">Imię i nazwisko *</label><input type="text" id="edOFullName" value="${esc(n.fullName || '')}"></div>
+        <div><label class="field">Nr telefonu *</label><input type="tel" id="edOPhone" value="${esc(n.phone || '')}"></div>
+        <div><label class="field">Ulica i nr *</label><input type="text" id="edOStreet" value="${esc(n.street || '')}"></div>
+        <div><label class="field">Nr mieszkania</label><input type="text" id="edOApt" value="${esc(n.apt || '')}"></div>
+        <div><label class="field">Kod pocztowy (00-000) *</label><input type="text" id="edOZip" maxlength="6" value="${esc(n.zip || '')}"></div>
+        <div><label class="field">Miasto *</label><input type="text" id="edOCity" value="${esc(n.city || '')}"></div>
+        <div><label class="field">Cena (zł) *</label><input type="number" step="0.01" min="0.01" id="edOPrice" value="${n.price ?? ''}"></div>
+        <div><label class="field">E-mail</label><input type="email" id="edOEmail" value="${esc(n.email || '')}"></div>
+        <div><label class="field">Data wysyłki</label><input type="date" id="edOShipDate" value="${esc(n.shipDate || '')}"></div>
+        <div><label class="field">Nr listu / przewoźnik</label><input type="text" id="edOTracking" value="${esc(n.tracking || '')}"></div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:8px;">
+      <div><label class="field">NIP (opcjonalnie)</label><input type="text" id="edONip" value="${esc(n.nip || '')}"></div>
+      <div><label class="field">Data zamówienia</label><input type="date" id="edODate" value="${esc(n.date || todayISO())}"></div>
+    </div>
+    <div style="margin-top:8px;">
+      <label class="field">Notatka</label>
+      <textarea id="edOText" rows="3">${esc(n.text || '')}</textarea>
+    </div>
+  `;
+
+  onEditOrderTypeChange();
+
+  document.getElementById('editModalSaveBtn').onclick = () => {
+    const newType = document.getElementById('edOType')?.value || 'pickup';
+    const newProduct = (document.getElementById('edOProduct')?.value || '').trim();
+    const newChannel = (document.getElementById('edOChannel')?.value || '').trim();
+    const rawPay = document.getElementById('edOPayment')?.value || (newType === 'pickup' ? 'gotówka' : 'przelew');
+    const newPayment = newType === 'dropshipping'
+      ? 'przelew'
+      : (newType === 'shipping' && rawPay === 'gotówka' ? 'przelew' : rawPay);
+    const newNip = (document.getElementById('edONip')?.value || '').trim();
+    const newDate = document.getElementById('edODate')?.value || n.date || todayISO();
+    const newText = (document.getElementById('edOText')?.value || '').trim();
+
+    if (newType === 'pickup') {
+      const contact = (document.getElementById('edOContact')?.value || '').trim();
+      const pickupWhen = (document.getElementById('edOPickupWhen')?.value || '').trim();
+      if (!newProduct || !contact || !pickupWhen) {
+        return showMsg('Uzupełnij produkt, kontakt i termin przyjazdu.');
+      }
+      pushUndo();
+      n.type = newType; n.product = newProduct; n.channel = newChannel; n.payment = newPayment;
+      n.nip = newNip; n.date = newDate; n.text = newText;
+      n.contact = contact; n.pickupWhen = pickupWhen;
+    } else {
+      const fullName = (document.getElementById('edOFullName')?.value || '').trim();
+      const phone = (document.getElementById('edOPhone')?.value || '').trim();
+      const street = (document.getElementById('edOStreet')?.value || '').trim();
+      const apt = (document.getElementById('edOApt')?.value || '').trim();
+      const zip = (document.getElementById('edOZip')?.value || '').trim();
+      const city = (document.getElementById('edOCity')?.value || '').trim();
+      const price = Number(document.getElementById('edOPrice')?.value);
+      const email = (document.getElementById('edOEmail')?.value || '').trim();
+      const shipDate = document.getElementById('edOShipDate')?.value || '';
+      const tracking = (document.getElementById('edOTracking')?.value || '').trim();
+      if (!fullName || !street || !zip || !city || !phone || !(price > 0)) {
+        return showMsg('Uzupełnij wymagane pola zamówienia i cenę > 0.');
+      }
+      if (!/^\d{2}-\d{3}$/.test(zip)) {
+        return showMsg('Podaj kod pocztowy w formacie 00-000.');
+      }
+      pushUndo();
+      n.type = newType; n.product = newProduct; n.channel = newChannel; n.payment = newPayment;
+      n.nip = newNip; n.date = newDate; n.text = newText;
+      n.fullName = fullName; n.phone = phone; n.street = street; n.apt = apt;
+      n.zip = zip; n.city = city; n.price = price; n.email = email;
+      n.shipDate = shipDate; n.tracking = tracking;
+    }
+
+    saveState();
+    closeEditModal();
+    renderAll();
+  };
+
+  document.getElementById('editModal').classList.add('open');
+}
+
 function clearSentOrders() {
   const sentCount = state.notes.filter(n => (n.orderStatus || 'new') === 'sent').length;
   if (!sentCount) return showMsg('Brak wysłanych zamówień.');
@@ -2558,7 +2706,7 @@ function renderAll() {
     const trk = n.tracking ? `Przesyłka: ${n.tracking}` : '';
     const nipTxt = n.nip ? `NIP: ${n.nip}` : '';
     const metaParts = [n.date, n.channel, n.payment].filter(Boolean).join(' • ');
-    return `<div class="item-row"><div class="item-main"><div class="item-meta">${esc(metaParts)} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${nipTxt?`<div class="item-meta">${esc(nipTxt)}</div>`:''}${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${trk?`<div class="item-meta">${esc(trk)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
+    return `<div class="item-row"><div class="item-main"><div class="item-meta">${esc(metaParts)} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${nipTxt?`<div class="item-meta">${esc(nipTxt)}</div>`:''}${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${trk?`<div class="item-meta">${esc(trk)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditOrder('${n.id}')" title="Edytuj zamówienie">✏️</button><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
   }).join('') : '<div class="empty">Brak zamówień.</div>';
 
   const issuesFiltered = state.issues.filter(i => matchDateFilter(i.date));

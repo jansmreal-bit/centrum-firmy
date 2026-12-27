@@ -822,7 +822,7 @@
         <li><b>Faktury:</b> kolejka FV gotowych do wysyłki (dla pobrania dopiero po odebraniu i bez zwrotu). Kopiowanie dla księgowości i usuwanie wysłanych.</li>
         <li><b>COD:</b> pobrania z FV. Oznaczenie <b>📦 Nieodebrane</b> przywraca towar na magazyn, tworzy rozliczony zwrot i opcjonalnie dopisuje koszt powrotu paczki.</li>
         <li><b>Suma:</b> pełne podsumowanie, kanały, koszty OLX (z podziałem na ogłoszenia i odświeżenia) oraz karta opłacalności OLX z filtrem po produkcie i progiem opłacalności.</li>
-        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — zawsze przedpłata dla dropshippingu — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
+        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — dla wysyłki zwykłej gotówka jest zablokowana, dla dropshippingu zawsze przedpłata — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
         <li><b>Sprawy:</b> lista bieżących tematów i priorytetów (Pilny / Normalny).</li>
       </ul>
     </div>
@@ -1225,7 +1225,7 @@ function redo() {
   undoStack.push(JSON.stringify(state));
   setStack(UNDO_KEY, undoStack);
   state = migrateState(JSON.parse(redoStack.pop()));
-  setStack(REDO_KEY, redoStack);
+  setStack(UNDO_KEY, undoStack);
   saveState(); renderAll();
 }
 
@@ -1369,8 +1369,8 @@ function onSelectSaleOrder(orderId) {
   const paySel = document.getElementById('sPayment');
   if (paySel) {
     if (order.type === 'dropshipping') paySel.value = 'przelew';
-    else if (order.payment) paySel.value = order.payment;
-    else paySel.value = order.type === 'pickup' ? 'gotówka' : 'przelew';
+    else if (order.type === 'shipping') paySel.value = (order.payment === 'pobranie' ? 'pobranie' : 'przelew');
+    else paySel.value = order.payment || 'gotówka';
   }
 
   const noteParts = [];
@@ -2025,16 +2025,20 @@ function deleteCost(id) { pushUndo(); state.costs = state.costs.filter(c => c.id
 function onOrderTypeChange() {
   const type = document.getElementById('orderType')?.value || 'pickup';
   const isPickup = type === 'pickup';
+  const isShipping = type === 'shipping';
   const isDrop = type === 'dropshipping';
   document.getElementById('orderPickupFields').style.display = isPickup ? 'grid' : 'none';
   document.getElementById('orderShippingFields').style.display = isPickup ? 'none' : 'block';
   const paySel = document.getElementById('orderPayment');
   if (paySel) {
+    const cashOpt = [...paySel.options].find(o => o.value === 'gotówka');
+    if (cashOpt) cashOpt.disabled = isShipping || isDrop;
     if (isDrop) {
       paySel.value = 'przelew';
       paySel.disabled = true;
     } else {
       paySel.disabled = false;
+      if (isShipping && paySel.value === 'gotówka') paySel.value = 'przelew';
       if (isPickup && paySel.value === 'przelew') paySel.value = 'gotówka';
     }
   }
@@ -2042,7 +2046,10 @@ function onOrderTypeChange() {
 function addNote() {
   const type = document.getElementById('orderType')?.value || 'pickup', product = document.getElementById('orderProduct')?.value.trim() || '', text = document.getElementById('noteInput').value.trim();
   const channel = (document.getElementById('orderChannel')?.value || '').trim();
-  const payment = type === 'dropshipping' ? 'przelew' : (document.getElementById('orderPayment')?.value || (type === 'pickup' ? 'gotówka' : 'przelew'));
+  const rawPayment = document.getElementById('orderPayment')?.value || (type === 'pickup' ? 'gotówka' : 'przelew');
+  const payment = type === 'dropshipping'
+    ? 'przelew'
+    : (type === 'shipping' && rawPayment === 'gotówka' ? 'przelew' : rawPayment);
   const nip = isPickupType(type)
     ? (document.getElementById('orderPickupNip')?.value || '').trim()
     : (document.getElementById('orderShippingNip')?.value || '').trim();

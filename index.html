@@ -574,9 +574,12 @@
         </div>
         <div><label class="field">Kategoria</label><input type="text" id="cCat" placeholder="np. Pakowanie, Prowizje, Reklama"></div>
         <div><label class="field">Kwota (zł)</label><input type="number" step="0.01" id="cAmount" placeholder="0.00"></div>
-        <div id="cProductWrap" style="display:none;">
-          <label class="field">Produkt / SKU (opcjonalnie, do ROI OLX)</label>
-          <input type="text" id="cProduct" list="cProductDatalist" placeholder="puste = promocja ogólna OLX">
+        <div>
+          <label class="field">Produkt / SKU (wybierz z listy lub wpisz)</label>
+          <select id="cProductSelect" onchange="onCostProductSelect(this.value)">
+            <option value="">— brak przypisania (ogólny) —</option>
+          </select>
+          <input type="text" id="cProduct" list="cProductDatalist" style="margin-top:6px" placeholder="Lub wpisz nazwę produktu / SKU...">
           <datalist id="cProductDatalist"></datalist>
         </div>
         <div><label class="field">Opis</label><input type="text" id="cDesc" placeholder="opcjonalnie"></div>
@@ -620,7 +623,7 @@
 
     <div class="card">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-        <h3 style="margin:0; color:var(--text);">📣 OLX — opłacalność ogłoszeń i promocji (ROI / POAS)</h3>
+        <h3 style="margin:0; color:var(--text);">📣 OLX — opłacalność ogłoszeń i promocji</h3>
         <select id="olxRoiProductFilter" style="width:auto; max-width:240px; padding:5px 8px; font-size:0.8rem;" onchange="renderAll()">
           <option value="">Cały kanał OLX</option>
         </select>
@@ -1500,6 +1503,30 @@ function openEditSale(id) {
   document.getElementById('editModal').classList.add('open');
 }
 
+function getAllProductNames() {
+  return [...new Set([
+    ...state.stock.map(s => (s.name || '').trim()),
+    ...state.sales.map(s => (s.product || '').trim()),
+    ...state.costs.map(c => (c.product || '').trim())
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
+}
+function syncCostProductSelectors() {
+  const names = getAllProductNames();
+  const dl = document.getElementById('cProductDatalist');
+  if (dl) dl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
+  const sel = document.getElementById('cProductSelect');
+  const inp = document.getElementById('cProduct');
+  if (sel) {
+    const cur = (inp?.value || '').trim();
+    sel.innerHTML = `<option value="">— brak przypisania (ogólny) —</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    sel.value = names.includes(cur) ? cur : '';
+  }
+}
+function onCostProductSelect(val) {
+  const inp = document.getElementById('cProduct');
+  if (inp && val) inp.value = val;
+}
+
 function isOlxPromoCost(c) {
   if (c?.kind === 'olx_promo' || c?.kind === 'olx_ads') return true;
   const cat = String(c?.cat || '').toLowerCase();
@@ -1514,8 +1541,6 @@ function getCostKindLabel(c) {
 function onCostKindChange() {
   const kind = document.getElementById('cKind')?.value || 'fixed';
   const isOlx = kind === 'olx_ads' || kind === 'olx_promo';
-  const wrap = document.getElementById('cProductWrap');
-  if (wrap) wrap.style.display = isOlx ? 'block' : 'none';
   const catEl = document.getElementById('cCat');
   if (catEl && isOlx && !catEl.value.trim()) {
     catEl.value = kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — promowanie';
@@ -1524,6 +1549,8 @@ function onCostKindChange() {
 function openEditCost(id) {
   const c = state.costs.find(x => x.id === id); if (!c) return;
   const kind = c.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
+  const names = getAllProductNames();
+  const prodOptions = `<option value="">— brak przypisania (ogólny) —</option>` + names.map(n => `<option value="${esc(n)}" ${n === (c.product || '') ? 'selected' : ''}>${esc(n)}</option>`).join('');
   document.getElementById('editModalTitle').textContent = '✏️ Edycja kosztu';
   document.getElementById('editModalBody').innerHTML = `
     <div class="grid-2">
@@ -1531,7 +1558,11 @@ function openEditCost(id) {
       <div><label class="field">Typ</label><select id="edCKind"><option value="fixed" ${kind==='fixed'?'selected':''}>Stały</option><option value="olx_ads" ${kind==='olx_ads'?'selected':''}>OLX ogłoszenia</option><option value="olx_promo" ${kind==='olx_promo'?'selected':''}>OLX promo</option></select></div>
       <div><label class="field">Kategoria</label><input type="text" id="edCCat" value="${esc(c.cat)}"></div>
       <div><label class="field">Kwota</label><input type="number" step="0.01" id="edCAmount" value="${Number(c.amount)||0}"></div>
-      <div><label class="field">Produkt (opcjonalnie)</label><input type="text" id="edCProduct" value="${esc(c.product||'')}"></div>
+      <div>
+        <label class="field">Produkt (lista lub wpisz)</label>
+        <select id="edCProductSelect" onchange="document.getElementById('edCProduct').value=this.value">${prodOptions}</select>
+        <input type="text" id="edCProduct" style="margin-top:6px" value="${esc(c.product||'')}" placeholder="Nazwa produktu / SKU">
+      </div>
       <div><label class="field">Opis</label><input type="text" id="edCDesc" value="${esc(c.desc||'')}"></div>
     </div>`;
   document.getElementById('editModalSaveBtn').onclick = () => {
@@ -1540,7 +1571,7 @@ function openEditCost(id) {
     c.kind = document.getElementById('edCKind').value || 'fixed';
     c.cat = document.getElementById('edCCat').value.trim() || 'Inne';
     c.amount = Number(document.getElementById('edCAmount').value) || c.amount;
-    c.product = document.getElementById('edCProduct').value.trim();
+    c.product = (document.getElementById('edCProduct')?.value || document.getElementById('edCProductSelect')?.value || '').trim();
     c.desc = document.getElementById('edCDesc').value.trim();
     saveState(); closeEditModal(); renderAll();
   };
@@ -1629,12 +1660,13 @@ function addCost() {
   const kind = document.getElementById('cKind')?.value || 'fixed';
   const cat = document.getElementById('cCat').value.trim() || (kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : kind === 'olx_promo' ? 'OLX — promowanie' : 'Inne');
   const amount = Number(document.getElementById('cAmount').value) || 0;
-  const product = (kind === 'olx_ads' || kind === 'olx_promo') ? (document.getElementById('cProduct')?.value || '').trim() : '';
+  const product = (document.getElementById('cProduct')?.value || document.getElementById('cProductSelect')?.value || '').trim();
   const desc = document.getElementById('cDesc').value.trim();
   if (amount <= 0) return showMsg('Podaj kwotę kosztu.');
   pushUndo(); state.costs.unshift({ id: uid(), date, kind, cat, amount, product, desc });
   document.getElementById('cCat').value = ''; document.getElementById('cAmount').value = '';
   const pEl = document.getElementById('cProduct'); if (pEl) pEl.value = '';
+  const pSel = document.getElementById('cProductSelect'); if (pSel) pSel.value = '';
   document.getElementById('cDesc').value = '';
   saveState(); renderAll();
 }
@@ -1840,7 +1872,7 @@ function calcMetricsForFilter(filter) {
   };
 }
 
-function calcOlxPromoROI(filter, productFilter = '') {
+function calcOlxPromoSummary(filter, productFilter = '') {
   const m = calcMetricsForFilter(filter);
   const olxCh = m.channels?.['OLX'] || { revAnal: 0, profitAnal: 0, orders: 0 };
   const costsInScope = state.costs.filter(c => {
@@ -1870,9 +1902,8 @@ function calcOlxPromoROI(filter, productFilter = '') {
   const profitAfterPromo = profitBase - promoCost;
   const avgProfitPerOrder = ordersBase > 0 ? profitBase / ordersBase : 0;
   const breakEvenOrders = avgProfitPerOrder > 0 ? Math.ceil(promoCost / avgProfitPerOrder) : null;
-  const poas = promoCost > 0 ? profitBase / promoCost : null;
 
-  return { promoCost, revBase, profitBase, profitAfterPromo, ordersBase, breakEvenOrders, poas };
+  return { promoCost, revBase, profitBase, profitAfterPromo, ordersBase, breakEvenOrders };
 }
 
 function calcMonthMetrics(ym, ignoreDateFilter = false) {
@@ -1921,15 +1952,12 @@ function renderOlxRoiCard(ym) {
     sel.innerHTML = `<option value="">Cały kanał OLX</option>` + olxProducts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
     sel.value = olxProducts.includes(prevProd) ? prevProd : '';
   }
-  const roi = calcOlxPromoROI(filter, sel?.value || '');
-  const poasText = roi.poas === null ? '—' : roi.poas.toFixed(2) + 'x';
-  const poasCls = roi.poas === null ? '' : (roi.poas >= 1.5 ? 'pos' : roi.poas >= 1 ? 'warn' : 'neg');
+  const roi = calcOlxPromoSummary(filter, sel?.value || '');
   const beText = roi.promoCost <= 0 ? '—' : (roi.breakEvenOrders !== null ? `${roi.breakEvenOrders} zam.` : 'brak zysku/zam.');
   document.getElementById('sumOlxRoiBody').innerHTML = `
-    <div class="grid-4">
+    <div class="grid-3">
       <div class="kpi-box"><div class="kpi-label">Ogłoszenia / Promo OLX</div><div class="kpi-val warn">${fmt(roi.promoCost)}</div><div class="kpi-sub">zysk OLX przed promo: ${fmt(roi.profitBase)}</div></div>
       <div class="kpi-box"><div class="kpi-label">Zysk po promo OLX</div><div class="kpi-val ${roi.profitAfterPromo>=0?'pos':'neg'}">${fmt(roi.profitAfterPromo)}</div><div class="kpi-sub">zamówień OLX: ${roi.ordersBase}</div></div>
-      <div class="kpi-box"><div class="kpi-label">POAS (zysk / promo)</div><div class="kpi-val ${poasCls}">${poasText}</div><div class="kpi-sub">${roi.poas === null ? 'brak kosztów promo' : (roi.poas >= 1 ? 'powyżej progu' : 'poniżej progu')}</div></div>
       <div class="kpi-box"><div class="kpi-label">Próg opłacalności</div><div class="kpi-val info">${beText}</div><div class="kpi-sub">min. sprzedaży na zwrot promo</div></div>
     </div>`;
 }
@@ -1940,13 +1968,7 @@ function renderAll() {
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
-
-  // Datalista produktów do kosztów OLX
-  const cDl = document.getElementById('cProductDatalist');
-  if (cDl) {
-    const names = [...new Set([...state.stock.map(s => s.name), ...state.sales.map(s => s.product)].filter(Boolean))];
-    cDl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
-  }
+  syncCostProductSelectors();
 
   const fvQueue = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent && (!dateScoped || matchDateFilter(s.date)));
   const codQueue = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && !s.codReturned && (!dateScoped || matchDateFilter(s.date)));

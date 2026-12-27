@@ -76,6 +76,14 @@
     background: var(--card); border: 1px solid var(--border);
     border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
   }
+  .help-list { padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
+  .help-list li { margin-bottom: 6px; }
+  .help-list b { color: var(--text); }
+  .help-note {
+    margin-top: 8px; padding: 9px 11px; border-radius: 10px;
+    background: var(--card-2); border: 1px solid var(--border);
+    font-size: 0.8rem; color: var(--muted);
+  }
   .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -732,20 +740,56 @@
 
   <!-- 12. POMOC -->
   <section id="tab-help" class="tab-panel">
-    <h2>❓ Pomoc — instrukcja obsługi</h2>
+    <h2>❓ Pomoc — instrukcja obsługi całego programu</h2>
+
     <div class="card">
-      <h3>1. Księgowość vs Analiza</h3>
-      <p style="font-size:0.86rem; color:var(--muted);">
-        Księgowość obejmuje kwoty brutto sprzedaży (minus rozliczone zwroty), PZ, koszty stałe/OLX oraz rozliczone zwroty do dostawcy.
-        Analiza uwzględnia potrącenia (wysyłka / prowizja OLX) w przychodzie analitycznym oraz COGS FIFO.
-      </p>
+      <h3>1. Zasada główna: Księgowość vs Analiza</h3>
+      <ul class="help-list">
+        <li><b>Księgowość</b> liczy przepływy i dokumenty: sprzedaż brutto, rozliczone zwroty klientów (po dacie rozliczenia), zakupy PZ, koszty stałe/OLX oraz rozliczone zwroty do dostawcy. Nie odejmuje COGS FIFO ani potrąceń wysyłkowych.</li>
+        <li><b>Analiza</b> liczy realny wynik jednostkowy: przychód po potrąceniach (wysyłka lub kwota po prowizji OLX) minus COGS z FIFO, koszty stałe/OLX i zwroty.</li>
+        <li><b>Nie sumuj PZ i COGS razem</b> przy wyliczaniu zysku — PZ to zakupy/gotówka, a COGS to koszt sprzedanych partii.</li>
+      </ul>
     </div>
+
     <div class="card">
-      <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
-      <p style="font-size:0.86rem; color:var(--muted);">
-        W pliku <b>produkty-kpi</b> zwroty są rozbite na <b>zwroty_biezace</b> (wliczane do bieżącej marży) oraz <b>zwroty_z_poprzednich_mies</b> (pokazywane obok do kontroli).
-        Przed zamknięciem miesiąca pobierany jest CSV (opcjonalnie pakiet 4 CSV) i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
-      </p>
+      <h3>2. Pasek górny, synchronizacja i bezpieczeństwo danych</h3>
+      <ul class="help-list">
+        <li><b>Sync / Konto (Supabase):</b> dane zapisują się lokalnie (<code>localStorage</code>) i synchronizują z chmurą. Jeśli GitHub Pages padnie, możesz otworzyć plik <code>index.html</code> z dysku i nadal pracować.</li>
+        <li><b>⚡ Konflikt synchronizacji:</b> gdy na innym urządzeniu/karcie pojawi się nowsza wersja, modal daje 3 opcje: <b>Użyj chmury</b>, <b>Użyj moich (nadpisz chmurę)</b> lub <b>Anuluj</b>.</li>
+        <li><b>Cofnij / Ponów:</b> historia ostatnich zmian w przeglądarce.</li>
+        <li><b>CSV / Menu „⋯ Więcej”:</b> eksport CSV, eksport/import JSON (pełny backup stanu) oraz <b>Zamknij miesiąc</b> (schowane w menu, żeby nie klikać przypadkiem).</li>
+        <li><b>Reset:</b> wymaga wcześniejszego backupu JSON i wpisania słowa <code>RESET</code>. Ostrzeżenie przy zamknięciu karty pojawia się, gdy trwa zapis lub jest błąd/konflikt sync.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>3. Przewodnik po zakładkach</h3>
+      <ul class="help-list">
+        <li><b>Start:</b> skrót księgowości i analizy, raport dobowy (z kopiowaniem pod kasę fiskalną) oraz klikalne kafelki zadań.</li>
+        <li><b>Zakupy (PZ):</b> rejestracja dostaw. Możesz przyjąć towar na magazyn od razu lub przyciskiem <b>✅ Przyjmij</b> (tworzy partię FIFO).</li>
+        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Wybór partii działa automatycznie (FIFO) lub ręcznie. Sekcja potrąceń obsługuje wysyłkę oraz kwotę po prowizji OLX.</li>
+        <li><b>Magazyn:</b> stan ciągły na partiach FIFO, kapitał FIFO, próg niskiego stanu, filtr zalegania &gt;14 dni oraz pasek kontrolny (zerowe/ujemne stany i porównanie z przyjętymi PZ).</li>
+        <li><b>Zwroty:</b> 2-etapowy zwrot klienta (<b>📦 Wrócił</b> → <b>💸 Rozlicz</b>, z powiązaniem po ID sprzedaży) oraz zwroty do dostawcy. Filtry pozwalają oddzielić otwarte od rozliczonych.</li>
+        <li><b>Koszty:</b> typy <b>Stały</b>, <b>OLX ogłoszenia</b> i <b>OLX odświeżenia</b>. Przy typach OLX pojawia się wybór/wpisanie produktu do liczenia opłacalności; przy zmianie na stały automatyczne podpowiedzi OLX znikają. Nad listą widać sumę aktualnego filtra (wygodne pod fakturę OLX).</li>
+        <li><b>Faktury:</b> kolejka FV gotowych do wysyłki (dla pobrania dopiero po odebraniu i bez zwrotu). Kopiowanie dla księgowości i usuwanie wysłanych.</li>
+        <li><b>COD:</b> pobrania z FV. Oznaczenie <b>📦 Nieodebrane</b> przywraca towar na magazyn, tworzy rozliczony zwrot i opcjonalnie dopisuje koszt powrotu paczki.</li>
+        <li><b>Suma:</b> pełne podsumowanie, kanały, koszty OLX (z podziałem na ogłoszenia i odświeżenia) oraz karta opłacalności OLX z filtrem po produkcie i progiem opłacalności.</li>
+        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z opcjonalnym nr mieszkania, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
+        <li><b>Sprawy:</b> lista bieżących tematów i priorytetów (Pilny / Normalny).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>4. Eksport CSV, przełom miesięcy i zamknięcie miesiąca</h3>
+      <ul class="help-list">
+        <li><b>Baza zdarzeń (Ledger):</b> jeden plik CSV do Pivot/SQL z pełną historią zdarzeń.</li>
+        <li><b>Pakiet 4 CSV:</b> baza zdarzeń, <code>produkty-kpi</code>, <code>magazyn-stan</code> oraz <code>podsumowanie</code> (z rozbiciem kosztów OLX pod fakturę).</li>
+        <li><b>Zwroty na przełomie miesięcy:</b> w <code>produkty-kpi</code> masz osobne kolumny <b>zwroty_biezace</b> (wliczane do bieżącej marży) oraz <b>zwroty_z_poprzednich_mies</b> (pokazywane obok do kontroli, aby nie zaniżały bieżącego miesiąca).</li>
+        <li><b>Zamknięcie miesiąca:</b> sprawdza spójność (m.in. COD+FV, FV, zwroty bez powrotu, PZ, różnicę sprzedaży vs raporty dobowe), pobiera CSV (lub pakiet 4 CSV) + JSON, zapisuje wpis w historii zamknięć i czyści zamknięte pozycje z danego miesiąca.</li>
+      </ul>
+      <div class="help-note">
+        Wskazówka archiwizacyjna: po każdym zamknięciu miesiąca wrzuć pobrane CSV i JSON do osobnego folderu <code>RRRR-MM</code>.
+      </div>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
     </div>
   </section>

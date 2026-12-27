@@ -554,13 +554,14 @@
   <section id="tab-costs" class="tab-panel">
     <h2>💸 Koszty stałe / operacyjne / OLX promo</h2>
     <div class="filter-bar" id="filter-costs"></div>
-    <div class="local-search-bar">
+    <div class="local-search-bar" style="justify-content:space-between;">
       <div class="pill-group" id="costKindPills">
         <button class="active" data-ckind="all" onclick="setCostFilter(this.dataset.ckind)">Wszystkie</button>
         <button data-ckind="fixed" onclick="setCostFilter(this.dataset.ckind)">Stały</button>
         <button data-ckind="olx_ads" onclick="setCostFilter(this.dataset.ckind)">OLX ogłoszenia</button>
         <button data-ckind="olx_promo" onclick="setCostFilter(this.dataset.ckind)">OLX odświeżenia</button>
       </div>
+      <div class="badge badge-blue" id="costsFilteredSumBadge">Suma filtra: 0,00 zł</div>
     </div>
 
     <div class="card">
@@ -696,17 +697,18 @@
           <div><label class="field">Ulica i nr *</label><input type="text" id="orderStreet"></div>
           <div><label class="field">Nr mieszkania (opcjonalnie)</label><input type="text" id="orderApt" placeholder="np. 12"></div>
           <div class="grid-2" style="gap:8px;">
-            <div><label class="field">Kod pocztowy *</label><input type="text" id="orderZip" placeholder="00-000"></div>
+            <div><label class="field">Kod pocztowy (00-000) *</label><input type="text" id="orderZip" placeholder="00-000" maxlength="6"></div>
             <div><label class="field">Miasto *</label><input type="text" id="orderCity"></div>
           </div>
           <div><label class="field">Cena (zł) *</label><input type="number" step="0.01" min="0.01" id="orderPrice"></div>
           <div><label class="field">E-mail</label><input type="email" id="orderEmail"></div>
           <div><label class="field">Data wysyłki</label><input type="date" id="orderShipDate"></div>
+          <div><label class="field">Nr listu / przewoźnik (opcjonalnie)</label><input type="text" id="orderTracking" placeholder="np. InPost 123456"></div>
         </div>
       </div>
 
       <div style="margin-top:10px;">
-        <label class="field">Notatka / tracking</label>
+        <label class="field">Notatka</label>
         <textarea id="noteInput" rows="3"></textarea>
       </div>
       <button class="btn" style="margin-top:8px" onclick="addNote()">Zapisz zamówienie</button>
@@ -742,7 +744,7 @@
       <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
         W pliku <b>produkty-kpi</b> kolumna <b>zwroty_klientow</b> pokazuje rozliczone zwroty powiązane z produktem (po ID sprzedaży lub nazwie), a w <b>baza-zdarzen</b> zwroty pozostają osobnymi rekordami.
-        Przed zamknięciem miesiąca pobierany jest CSV i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
+        Przed zamknięciem miesiąca pobierany jest CSV (opcjonalnie pakiet 4 CSV) i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
       </p>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
     </div>
@@ -808,6 +810,9 @@
   <div class="modal">
     <h3 id="closeMonthTitle">Zamknięcie miesiąca</h3>
     <div id="closeMonthBody" style="font-size:0.86rem; color:var(--muted); margin-top:8px;"></div>
+    <label class="check" style="margin-top:10px;">
+      <input type="checkbox" id="closeMonthBundleCheck"> Pobierz pełny pakiet 4 CSV (zamiast samego Ledger)
+    </label>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeCloseMonthModal()">Anuluj</button>
       <button class="btn btn-warn" onclick="confirmCloseMonth()">⬇️ CSV + JSON i wyczyść zamknięte</button>
@@ -866,9 +871,7 @@ const SCHEMA_VERSION = 2;
 
 const AUTO_COST_CATS = new Set([
   'OLX — pakiet ogłoszeń',
-  'OLX — pakiet promowań / odświeżeń',
-  'OLX — promowanie / odświeżenia',
-  'OLX — promowanie / podbicia'
+  'OLX — pakiet promowań / odświeżeń'
 ]);
 
 function toggleMoreMenu(e) {
@@ -900,6 +903,21 @@ function showConfirm(msg, onConfirm, title = 'Potwierdzenie') {
   const okBtn = document.createElement('button');
   okBtn.className = 'btn btn-danger'; okBtn.textContent = 'Potwierdź'; okBtn.onclick = () => { closeMsgModal(); onConfirm(); };
   actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+  document.getElementById('msgModal').classList.add('open');
+}
+function showConflictModal(msg, onRemote, onLocal) {
+  document.getElementById('msgModalTitle').textContent = '⚡ Konflikt synchronizacji';
+  document.getElementById('msgModalBody').textContent = msg;
+  document.getElementById('msgModalCustom').innerHTML = '';
+  const actions = document.getElementById('msgModalActions');
+  actions.innerHTML = '';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost'; cancelBtn.textContent = 'Anuluj'; cancelBtn.onclick = closeMsgModal;
+  const localBtn = document.createElement('button');
+  localBtn.className = 'btn btn-warn'; localBtn.textContent = 'Użyj moich (nadpisz chmurę)'; localBtn.onclick = () => { closeMsgModal(); onLocal(); };
+  const remoteBtn = document.createElement('button');
+  remoteBtn.className = 'btn'; remoteBtn.textContent = 'Użyj chmury'; remoteBtn.onclick = () => { closeMsgModal(); onRemote(); };
+  actions.appendChild(cancelBtn); actions.appendChild(localBtn); actions.appendChild(remoteBtn);
   document.getElementById('msgModal').classList.add('open');
 }
 function showNumberPrompt(msg, defaultVal, onSubmit, title = 'Zmiana wartości') {
@@ -1031,6 +1049,7 @@ function migrateState(raw) {
   });
   merged.notes.forEach(n => {
     if (n.apt === undefined) n.apt = '';
+    if (n.tracking === undefined) n.tracking = '';
   });
   merged.schemaVersion = SCHEMA_VERSION;
   normalizeStockLots(merged.stock);
@@ -1469,9 +1488,11 @@ function addSale() {
 function toggleSaleFlag(id, key) { const s = state.sales.find(x => x.id === id); if (!s) return; pushUndo(); s[key] = !s[key]; saveState(); renderAll(); }
 function deleteSale(id) {
   const s = state.sales.find(x => x.id === id); if (!s) return;
-  pushUndo();
-  if ((s.deductedStock || s.usedFifo) && !s.codReturned) addLotToStock(s.product, s.qty, s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : 0);
-  state.sales = state.sales.filter(x => x.id !== id); saveState(); renderAll();
+  showConfirm(`Usunąć sprzedaż „${s.product}” (${fmt(s.price)})?`, () => {
+    pushUndo();
+    if ((s.deductedStock || s.usedFifo) && !s.codReturned) addLotToStock(s.product, s.qty, s.qty > 0 ? (Number(s.cogs) || 0) / s.qty : 0);
+    state.sales = state.sales.filter(x => x.id !== id); saveState(); renderAll();
+  }, 'Usuń sprzedaż');
 }
 
 /* ---------- NIEODEBRANE POBRANIE (COD) ---------- */
@@ -1693,7 +1714,13 @@ function addPZ() {
 }
 function receivePZ(id) { const p = state.pz.find(x => x.id === id); if (!p || p.stockAdded) return; pushUndo(); p.status = 'zamkniete'; addLotToStock(p.product, p.qty, p.unitCost, { purchaseDate: p.date || todayISO() }); p.stockAdded = true; saveState(); renderAll(); }
 function togglePZStatus(id) { const p = state.pz.find(x => x.id === id); if (!p) return; if (p.status === 'otwarte') return receivePZ(id); pushUndo(); if (p.stockAdded) { removeExactLotFromStock(p.product, p.qty, p.unitCost); p.stockAdded = false; } p.status = 'otwarte'; saveState(); renderAll(); }
-function deletePZ(id) { const p = state.pz.find(x => x.id === id); if (!p) return; pushUndo(); if (p.stockAdded) removeExactLotFromStock(p.product, p.qty, p.unitCost); state.pz = state.pz.filter(x => x.id !== id); saveState(); renderAll(); }
+function deletePZ(id) {
+  const p = state.pz.find(x => x.id === id); if (!p) return;
+  showConfirm(`Usunąć PZ „${p.product}” (${fmt(p.total)})?`, () => {
+    pushUndo(); if (p.stockAdded) removeExactLotFromStock(p.product, p.qty, p.unitCost);
+    state.pz = state.pz.filter(x => x.id !== id); saveState(); renderAll();
+  }, 'Usuń PZ');
+}
 
 function applyLinkedSaleToReturnForm(sale) {
   const codeInp = document.getElementById('rSaleCodeInput'), sel = document.getElementById('rSaleLink');
@@ -1777,15 +1804,17 @@ function addNote() {
     payload.phone = document.getElementById('orderPhone')?.value.trim() || '';
     payload.street = document.getElementById('orderStreet')?.value.trim() || '';
     payload.apt = document.getElementById('orderApt')?.value.trim() || '';
-    payload.zip = document.getElementById('orderZip')?.value.trim() || '';
+    payload.zip = (document.getElementById('orderZip')?.value || '').trim();
     payload.city = document.getElementById('orderCity')?.value.trim() || '';
     payload.price = Number(document.getElementById('orderPrice')?.value);
     payload.email = document.getElementById('orderEmail')?.value.trim() || '';
     payload.shipDate = document.getElementById('orderShipDate')?.value || '';
+    payload.tracking = document.getElementById('orderTracking')?.value.trim() || '';
     if (!payload.fullName || !payload.street || !payload.zip || !payload.city || !payload.phone || !(payload.price > 0)) return showMsg('Uzupełnij wymagane pola zamówienia i cenę > 0.');
+    if (!/^\d{2}-\d{3}$/.test(payload.zip)) return showMsg('Podaj kod pocztowy w formacie 00-000.');
   }
   pushUndo(); state.notes.unshift(payload);
-  ['orderProduct','orderContact','orderPickupWhen','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShipDate','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['orderProduct','orderContact','orderPickupWhen','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShipDate','orderTracking','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   saveState(); renderAll();
 }
 function toggleOrderStatus(id) { const n = state.notes.find(x => x.id === id); if (!n) return; pushUndo(); n.orderStatus = n.orderStatus === 'sent' ? 'new' : 'sent'; saveState(); renderAll(); }
@@ -1797,7 +1826,7 @@ function clearSentOrders() {
 function copyOrderDetails(id) {
   const n = state.notes.find(x => x.id === id); if (!n) return;
   const addr = n.street ? `Adres: ${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip} ${n.city}` : '';
-  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', addr, n.phone ? `Tel: ${n.phone}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
+  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', addr, n.phone ? `Tel: ${n.phone}` : '', n.tracking ? `Przesyłka: ${n.tracking}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(out).then(() => showMsg('Skopiowano.')).catch(() => showMsg(out, 'Zamówienie'));
 }
 function deleteNote(id) { pushUndo(); state.notes = state.notes.filter(n => n.id !== id); saveState(); renderAll(); }
@@ -1872,10 +1901,20 @@ function closeCloseMonthModal() { document.getElementById('closeMonthModal').cla
 function confirmCloseMonth() {
   const ym = closeMonthTarget; if (!ym) return;
   const p = buildCloseMonthPreview(ym);
+  const fullBundle = !!document.getElementById('closeMonthBundleCheck')?.checked;
   pushUndo();
   const filter = { scope: 'month', month: ym };
-  downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${ym}.csv`, 'text/csv;charset=utf-8;');
-  setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 250);
+  if (fullBundle) {
+    const files = buildTablesCSVBundle(filter);
+    downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${ym}.csv`, 'text/csv;charset=utf-8;');
+    setTimeout(() => downloadFile(files.produkty_kpi, `produkty-kpi-${ym}.csv`, 'text/csv;charset=utf-8;'), 140);
+    setTimeout(() => downloadFile(files.magazyn_snapshot, `magazyn-stan-${ym}.csv`, 'text/csv;charset=utf-8;'), 280);
+    setTimeout(() => downloadFile(files.podsumowanie, `podsumowanie-${ym}.csv`, 'text/csv;charset=utf-8;'), 420);
+    setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 580);
+  } else {
+    downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${ym}.csv`, 'text/csv;charset=utf-8;');
+    setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 250);
+  }
 
   state.closedMonths = Array.isArray(state.closedMonths) ? state.closedMonths : [];
   state.closedMonths.unshift({
@@ -1890,7 +1929,7 @@ function confirmCloseMonth() {
   state.costs = state.costs.filter(c => !p.costsIds.has(c.id));
 
   closeCloseMonthModal(); saveState(); renderAll();
-  showMsg(`Miesiąc ${ym} zamknięty.\n• Zainicjowano pobieranie plików: baza-zdarzen-${ym}.csv oraz backup JSON.\n• Dopisano wpis w historii zamknięć.`);
+  showMsg(`Miesiąc ${ym} zamknięty.\n• Zainicjowano pobieranie ${fullBundle ? 'pakietu 4 CSV' : 'CSV'} oraz backupu JSON.\n• Dopisano wpis w historii zamknięć.`);
 }
 
 /* ---------- UNIFIED FILTER BARS ---------- */
@@ -2190,7 +2229,7 @@ function renderAll() {
 
   renderReturns();
 
-  // KOSZTY + FILTR TYPU
+  // KOSZTY + FILTR TYPU + SUMA FILTRA
   const cMode = state.ui.modes.costs;
   const cKindFilter = state.ui.costKindFilter || 'all';
   document.querySelectorAll('#costKindPills button').forEach(b => b.classList.toggle('active', b.dataset.ckind === cKindFilter));
@@ -2201,6 +2240,9 @@ function renderAll() {
     const kType = c.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
     return kType === cKindFilter;
   });
+  const costsFilteredSum = costsFiltered.reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const sumBadge = document.getElementById('costsFilteredSumBadge');
+  if (sumBadge) sumBadge.textContent = `Suma filtra: ${fmt(costsFilteredSum)} (${costsFiltered.length})`;
   document.getElementById('costsList').innerHTML = costsFiltered.length ? costsFiltered.map(c => {
     const isPromo = isOlxPromoCost(c);
     return `<div class="item-row"><div class="item-main"><div class="item-title">${esc(c.cat)} <span class="badge ${isPromo?'badge-amber':'badge-blue'}">${esc(getCostKindLabel(c))}</span>${c.product?` <span class="badge">${esc(c.product)}</span>`:''}</div><div class="item-meta">${c.date}${c.desc?` • ${esc(c.desc)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(c.amount)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditCost('${c.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteCost('${c.id}')">Usuń</button></div></div></div>`;
@@ -2218,7 +2260,8 @@ function renderAll() {
   const notesFiltered = state.notes.filter(n => matchDateFilter(n.date) && (oStatusFilter==='all'||(n.orderStatus||'new')===oStatusFilter) && (oShipFilter==='all'||(oShipFilter==='dated'&&n.shipDate)||(oShipFilter==='asap'&&!n.shipDate)));
   document.getElementById('notesList').innerHTML = notesFiltered.length ? notesFiltered.map(n => {
     const addr = n.street ? `${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip||''} ${n.city||''}`.trim() : '';
-    return `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
+    const trk = n.tracking ? `Przesyłka: ${n.tracking}` : '';
+    return `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${trk?`<div class="item-meta">${esc(trk)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
   }).join('') : '<div class="empty">Brak zamówień.</div>';
 
   const issuesFiltered = state.issues.filter(i => matchDateFilter(i.date));
@@ -2503,7 +2546,7 @@ function resetAllData() {
   document.getElementById('msgModal').classList.add('open');
 }
 
-/* ---------- CLOUD SYNC (SUPABASE + CONFLICT CHECK) ---------- */
+/* ---------- CLOUD SYNC (SUPABASE + 3-WAY CONFLICT) ---------- */
 const CLOUD_CFG = {
   url: 'https://cqlvxspcjcpylxlavewr.supabase.co',
   anonKey: 'sb_publishable_H1c9oA3jelZvZtF3JCvITg_zyRUrXh1',
@@ -2662,10 +2705,10 @@ async function syncCloudNow(silent = false, retried = false, forcePush = false) 
       cloudConflictPending = { payload: remote.payload, updatedAt: remoteUpdated };
       setSyncBadge('⚡ Konflikt', 'badge-amber');
       if (!silent) {
-        showConfirm(
-          `Wykryto konflikt synchronizacji (zdalna wersja: ${new Date(remoteUpdated).toLocaleString('pl-PL')}). Kliknij Potwierdź, aby nadpisać lokalne dane wersją z chmury, lub Anuluj i użyj Sync z wymuszeniem, jeśli wolisz lokalne.`,
+        showConflictModal(
+          `Wykryto konflikt synchronizacji (zdalna wersja: ${new Date(remoteUpdated).toLocaleString('pl-PL')}). Wybierz, którą wersję zachować.`,
           () => applyConflictChoice('remote'),
-          'Konflikt synchronizacji'
+          () => applyConflictChoice('local')
         );
       }
       return;
@@ -2714,6 +2757,14 @@ async function syncCloudNow(silent = false, retried = false, forcePush = false) 
     isSyncing = false;
   }
 }
+
+window.addEventListener('beforeunload', (e) => {
+  const badgeText = document.getElementById('syncBadge')?.textContent || '';
+  if (syncTimer || isSyncing || /Zapis|Offline|Konflikt/i.test(badgeText)) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 
 (function init() {
   const today = todayISO();

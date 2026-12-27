@@ -569,12 +569,12 @@
           <select id="cKind" onchange="onCostKindChange()">
             <option value="fixed">Koszt stały / operacyjny</option>
             <option value="olx_ads">OLX — zakup ogłoszeń / pakiet</option>
-            <option value="olx_promo">OLX — promowanie / podbicia</option>
+            <option value="olx_promo">OLX — promowanie / odświeżenia</option>
           </select>
         </div>
         <div><label class="field">Kategoria</label><input type="text" id="cCat" placeholder="np. Pakowanie, Prowizje, Reklama"></div>
         <div><label class="field">Kwota (zł)</label><input type="number" step="0.01" id="cAmount" placeholder="0.00"></div>
-        <div>
+        <div id="cProductWrap" style="display:none;">
           <label class="field">Produkt / SKU (wybierz z listy lub wpisz)</label>
           <select id="cProductSelect" onchange="onCostProductSelect(this.value)">
             <option value="">— brak przypisania (ogólny) —</option>
@@ -692,6 +692,7 @@
           <div><label class="field">Imię i nazwisko *</label><input type="text" id="orderFullName"></div>
           <div><label class="field">Nr telefonu *</label><input type="tel" id="orderPhone"></div>
           <div><label class="field">Ulica i nr *</label><input type="text" id="orderStreet"></div>
+          <div><label class="field">Nr mieszkania (opcjonalnie)</label><input type="text" id="orderApt" placeholder="np. 12"></div>
           <div class="grid-2" style="gap:8px;">
             <div><label class="field">Kod pocztowy *</label><input type="text" id="orderZip" placeholder="00-000"></div>
             <div><label class="field">Miasto *</label><input type="text" id="orderCity"></div>
@@ -1530,20 +1531,26 @@ function onCostProductSelect(val) {
 function isOlxPromoCost(c) {
   if (c?.kind === 'olx_promo' || c?.kind === 'olx_ads') return true;
   const cat = String(c?.cat || '').toLowerCase();
-  return /olx.*(promo|oglosz|pakiet|wyr|podb)/.test(cat);
+  return /olx.*(promo|oglosz|pakiet|wyr|odsw)/.test(cat);
 }
 function getCostKindLabel(c) {
   const k = c?.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
   if (k === 'olx_ads') return 'OLX ogłoszenia';
-  if (k === 'olx_promo') return 'OLX promo';
+  if (k === 'olx_promo') return 'OLX odświeżenia';
   return 'Stały';
 }
 function onCostKindChange() {
   const kind = document.getElementById('cKind')?.value || 'fixed';
   const isOlx = kind === 'olx_ads' || kind === 'olx_promo';
+  const wrap = document.getElementById('cProductWrap');
+  if (wrap) wrap.style.display = isOlx ? 'block' : 'none';
+  if (!isOlx) {
+    const pInp = document.getElementById('cProduct'); if (pInp) pInp.value = '';
+    const pSel = document.getElementById('cProductSelect'); if (pSel) pSel.value = '';
+  }
   const catEl = document.getElementById('cCat');
   if (catEl && isOlx && !catEl.value.trim()) {
-    catEl.value = kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — promowanie';
+    catEl.value = kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : 'OLX — promowanie / odświeżenia';
   }
 }
 function openEditCost(id) {
@@ -1555,10 +1562,10 @@ function openEditCost(id) {
   document.getElementById('editModalBody').innerHTML = `
     <div class="grid-2">
       <div><label class="field">Data</label><input type="date" id="edCDate" value="${esc(c.date)}"></div>
-      <div><label class="field">Typ</label><select id="edCKind"><option value="fixed" ${kind==='fixed'?'selected':''}>Stały</option><option value="olx_ads" ${kind==='olx_ads'?'selected':''}>OLX ogłoszenia</option><option value="olx_promo" ${kind==='olx_promo'?'selected':''}>OLX promo</option></select></div>
+      <div><label class="field">Typ</label><select id="edCKind" onchange="onEditCostKindChange()"><option value="fixed" ${kind==='fixed'?'selected':''}>Stały</option><option value="olx_ads" ${kind==='olx_ads'?'selected':''}>OLX ogłoszenia</option><option value="olx_promo" ${kind==='olx_promo'?'selected':''}>OLX odświeżenia</option></select></div>
       <div><label class="field">Kategoria</label><input type="text" id="edCCat" value="${esc(c.cat)}"></div>
       <div><label class="field">Kwota</label><input type="number" step="0.01" id="edCAmount" value="${Number(c.amount)||0}"></div>
-      <div>
+      <div id="edCProductWrap" style="${(kind==='fixed')?'display:none;':''}">
         <label class="field">Produkt (lista lub wpisz)</label>
         <select id="edCProductSelect" onchange="document.getElementById('edCProduct').value=this.value">${prodOptions}</select>
         <input type="text" id="edCProduct" style="margin-top:6px" value="${esc(c.product||'')}" placeholder="Nazwa produktu / SKU">
@@ -1567,15 +1574,26 @@ function openEditCost(id) {
     </div>`;
   document.getElementById('editModalSaveBtn').onclick = () => {
     pushUndo();
+    const newKind = document.getElementById('edCKind').value || 'fixed';
+    const isOlx = newKind === 'olx_ads' || newKind === 'olx_promo';
     c.date = document.getElementById('edCDate').value || c.date;
-    c.kind = document.getElementById('edCKind').value || 'fixed';
+    c.kind = newKind;
     c.cat = document.getElementById('edCCat').value.trim() || 'Inne';
     c.amount = Number(document.getElementById('edCAmount').value) || c.amount;
-    c.product = (document.getElementById('edCProduct')?.value || document.getElementById('edCProductSelect')?.value || '').trim();
+    c.product = isOlx ? (document.getElementById('edCProduct')?.value || document.getElementById('edCProductSelect')?.value || '').trim() : '';
     c.desc = document.getElementById('edCDesc').value.trim();
     saveState(); closeEditModal(); renderAll();
   };
   document.getElementById('editModal').classList.add('open');
+}
+function onEditCostKindChange() {
+  const k = document.getElementById('edCKind')?.value || 'fixed';
+  const wrap = document.getElementById('edCProductWrap');
+  if (wrap) wrap.style.display = (k === 'fixed') ? 'none' : 'block';
+  if (k === 'fixed') {
+    const inp = document.getElementById('edCProduct'); if (inp) inp.value = '';
+    const sel = document.getElementById('edCProductSelect'); if (sel) sel.value = '';
+  }
 }
 function openEditPZ(id) {
   const p = state.pz.find(x => x.id === id); if (!p) return;
@@ -1658,9 +1676,10 @@ function deleteAllegroReturn(id) {
 function addCost() {
   const date = document.getElementById('cDate').value || todayISO();
   const kind = document.getElementById('cKind')?.value || 'fixed';
-  const cat = document.getElementById('cCat').value.trim() || (kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : kind === 'olx_promo' ? 'OLX — promowanie' : 'Inne');
+  const isOlx = kind === 'olx_ads' || kind === 'olx_promo';
+  const cat = document.getElementById('cCat').value.trim() || (kind === 'olx_ads' ? 'OLX — pakiet ogłoszeń' : kind === 'olx_promo' ? 'OLX — promowanie / odświeżenia' : 'Inne');
   const amount = Number(document.getElementById('cAmount').value) || 0;
-  const product = (document.getElementById('cProduct')?.value || document.getElementById('cProductSelect')?.value || '').trim();
+  const product = isOlx ? (document.getElementById('cProduct')?.value || document.getElementById('cProductSelect')?.value || '').trim() : '';
   const desc = document.getElementById('cDesc').value.trim();
   if (amount <= 0) return showMsg('Podaj kwotę kosztu.');
   pushUndo(); state.costs.unshift({ id: uid(), date, kind, cat, amount, product, desc });
@@ -1688,6 +1707,7 @@ function addNote() {
     payload.fullName = document.getElementById('orderFullName')?.value.trim() || '';
     payload.phone = document.getElementById('orderPhone')?.value.trim() || '';
     payload.street = document.getElementById('orderStreet')?.value.trim() || '';
+    payload.apt = document.getElementById('orderApt')?.value.trim() || '';
     payload.zip = document.getElementById('orderZip')?.value.trim() || '';
     payload.city = document.getElementById('orderCity')?.value.trim() || '';
     payload.price = Number(document.getElementById('orderPrice')?.value);
@@ -1696,7 +1716,7 @@ function addNote() {
     if (!payload.fullName || !payload.street || !payload.zip || !payload.city || !payload.phone || !(payload.price > 0)) return showMsg('Uzupełnij wymagane pola zamówienia i cenę > 0.');
   }
   pushUndo(); state.notes.unshift(payload);
-  ['orderProduct','orderContact','orderPickupWhen','orderFullName','orderStreet','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShipDate','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['orderProduct','orderContact','orderPickupWhen','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShipDate','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   saveState(); renderAll();
 }
 function toggleOrderStatus(id) { const n = state.notes.find(x => x.id === id); if (!n) return; pushUndo(); n.orderStatus = n.orderStatus === 'sent' ? 'new' : 'sent'; saveState(); renderAll(); }
@@ -1707,7 +1727,8 @@ function clearSentOrders() {
 }
 function copyOrderDetails(id) {
   const n = state.notes.find(x => x.id === id); if (!n) return;
-  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', n.street ? `Adres: ${n.street}, ${n.zip} ${n.city}` : '', n.phone ? `Tel: ${n.phone}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
+  const addr = n.street ? `Adres: ${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip} ${n.city}` : '';
+  const out = [n.product ? `Produkt: ${n.product}` : '', n.fullName ? `Odbiorca: ${n.fullName}` : '', addr, n.phone ? `Tel: ${n.phone}` : '', n.contact ? `Kontakt: ${n.contact}` : '', n.pickupWhen ? `Kiedy: ${n.pickupWhen}` : '', n.text || ''].filter(Boolean).join('\n');
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(out).then(() => showMsg('Skopiowano.')).catch(() => showMsg(out, 'Zamówienie'));
 }
 function deleteNote(id) { pushUndo(); state.notes = state.notes.filter(n => n.id !== id); saveState(); renderAll(); }
@@ -2078,7 +2099,10 @@ function renderAll() {
   document.querySelectorAll('#ordersStatusPills button').forEach(b => b.classList.toggle('active', b.dataset.ostatus === oStatusFilter));
   document.querySelectorAll('#ordersShipPills button').forEach(b => b.classList.toggle('active', b.dataset.oship === oShipFilter));
   const notesFiltered = state.notes.filter(n => matchDateFilter(n.date) && (oStatusFilter==='all'||(n.orderStatus||'new')===oStatusFilter) && (oShipFilter==='all'||(oShipFilter==='dated'&&n.shipDate)||(oShipFilter==='asap'&&!n.shipDate)));
-  document.getElementById('notesList').innerHTML = notesFiltered.length ? notesFiltered.map(n => `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`).join('') : '<div class="empty">Brak zamówień.</div>';
+  document.getElementById('notesList').innerHTML = notesFiltered.length ? notesFiltered.map(n => {
+    const addr = n.street ? `${n.street}${n.apt ? ` m. ${n.apt}` : ''}, ${n.zip||''} ${n.city||''}`.trim() : '';
+    return `<div class="item-row"><div class="item-main"><div class="item-meta">${n.date} <span class="badge ${(n.orderStatus||'new')==='sent'?'badge-green':'badge-amber'}">${(n.orderStatus||'new')==='sent'?'Wysłane':'Nowe'}</span></div><div><b>${esc(n.product||n.fullName||'Zamówienie')}</b>${n.price?` • ${fmt(n.price)}`:''}</div>${addr?`<div class="item-meta">${esc(addr)}</div>`:''}${n.text?`<div style="white-space:pre-wrap">${esc(n.text)}</div>`:''}</div><div class="item-right" style="flex-direction:row;gap:5px;"><button class="btn btn-sm btn-green" onclick="toggleOrderStatus('${n.id}')">Status</button><button class="btn btn-ghost btn-sm" onclick="copyOrderDetails('${n.id}')">📋</button><button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}')">Usuń</button></div></div>`;
+  }).join('') : '<div class="empty">Brak zamówień.</div>';
 
   const issuesFiltered = state.issues.filter(i => matchDateFilter(i.date));
   document.getElementById('issuesList').innerHTML = issuesFiltered.length ? issuesFiltered.map(i => `<div class="item-row"><div class="item-main"><div class="item-title" style="${i.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(i.title)}</div><div class="item-meta">${i.date}</div></div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="toggleIssue('${i.id}')">${i.done?'Otwórz':'OK'}</button><button class="btn btn-danger btn-sm" onclick="deleteIssue('${i.id}')">Usuń</button></div></div>`).join('') : '<div class="empty">Brak spraw.</div>';

@@ -435,7 +435,7 @@
       </details>
 
       <div class="grid-2" style="margin-top:8px">
-        <div><label class="field">NIP (opcjonalnie)</label><input type="text" id="sNip" placeholder="np. 1234567890"></div>
+        <div><label class="field">NIP (opcjonalnie)</label><input type="text" id="sNip" placeholder="np. 1234567890" oninput="syncSaleReqFvFromNip()"></div>
         <div><label class="field">Notatka</label><input type="text" id="sNote" placeholder="np. DS Allegro / nr zamówienia"></div>
       </div>
       <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:14px;">
@@ -823,7 +823,7 @@
       <ul class="help-list">
         <li><b>Start:</b> skrót księgowości i analizy, raport dobowy (z kopiowaniem pod kasę fiskalną) oraz klikalne kafelki zadań.</li>
         <li><b>Zakupy (PZ):</b> rejestracja dostaw. Możesz przyjąć towar na magazyn od razu lub przyciskiem <b>✅ Przyjmij</b> (tworzy partię FIFO).</li>
-        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Wybór zamówienia uzupełnia produkt, kanał, płatność, cenę, NIP i notatkę oraz zamyka zamówienie po dodaniu sprzedaży. Data zakupu uzupełnia się automatycznie po wyborze produktu lub partii z magazynu.</li>
+        <li><b>Sprzedaż:</b> każda transakcja dostaje unikalne ID (np. <code>SPR-...</code>). Wybór zamówienia uzupełnia produkt, kanał, płatność, cenę, NIP (z automatycznym zaznaczeniem checkboxa <b>Faktura</b>) i notatkę oraz zamyka zamówienie po dodaniu sprzedaży. Data zakupu uzupełnia się automatycznie po wyborze produktu lub partii z magazynu.</li>
         <li><b>Magazyn:</b> stan ciągły na partiach FIFO, kapitał FIFO, próg niskiego stanu, filtr zalegania &gt;14 dni oraz pasek kontrolny (zerowe/ujemne stany i porównanie z przyjętymi PZ).</li>
         <li><b>Zwroty:</b> 2-etapowy zwrot klienta (<b>📦 Wrócił</b> → <b>💸 Rozlicz</b>, z powiązaniem po ID sprzedaży) oraz zwroty do dostawcy. Filtry pozwalają oddzielić otwarte od rozliczonych.</li>
         <li><b>Koszty:</b> typy <b>Stały</b>, <b>OLX ogłoszenia</b> i <b>OLX odświeżenia</b>. Przy typach OLX pojawia się wybór/wpisanie produktu do liczenia opłacalności; przy zmianie na stały automatyczne podpowiedzi OLX znikają. Nad listą widać sumę aktualnego filtra (wygodne pod fakturę OLX).</li>
@@ -1297,6 +1297,12 @@ function syncOrderChannelChips() {
   });
 }
 
+function syncSaleReqFvFromNip() {
+  const nipVal = (document.getElementById('sNip')?.value || '').trim();
+  const reqFvEl = document.getElementById('sReqFv');
+  if (nipVal && reqFvEl) reqFvEl.checked = true;
+}
+
 function onOrderStockFilterInput(val) {
   const q = (val || '').trim().toLowerCase(), sel = document.getElementById('orderStockSelect');
   const match = state.stock.find(s => s.name.trim().toLowerCase() === q || (s.sku && s.sku.trim().toLowerCase() === q));
@@ -1396,7 +1402,14 @@ function onSelectSaleOrder(orderId) {
     syncChannelChips();
   }
   if (order.price) document.getElementById('sPrice').value = Number(order.price).toFixed(2);
-  if (order.nip) document.getElementById('sNip').value = order.nip;
+
+  const reqFvEl = document.getElementById('sReqFv');
+  if (order.nip) {
+    document.getElementById('sNip').value = order.nip;
+    if (reqFvEl) reqFvEl.checked = true;
+  } else if (reqFvEl) {
+    reqFvEl.checked = false;
+  }
 
   const paySel = document.getElementById('sPayment');
   if (paySel) {

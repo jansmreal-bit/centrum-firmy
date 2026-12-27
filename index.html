@@ -709,6 +709,14 @@
           </select>
         </div>
         <div>
+          <label class="field">Produkt z magazynu</label>
+          <input type="text" id="orderStockFilter" list="orderStockDatalist" placeholder="Wpisz nazwę lub SKU..." oninput="onOrderStockFilterInput(this.value)">
+          <datalist id="orderStockDatalist"></datalist>
+          <select id="orderStockSelect" style="margin-top:6px" onchange="onSelectOrderStock(this.value)">
+            <option value="">— wpisz ręcznie poniżej —</option>
+          </select>
+        </div>
+        <div>
           <label class="field">Produkt / SKU</label>
           <input type="text" id="orderProduct" placeholder="np. Drabina aluminiowa 3m">
         </div>
@@ -822,7 +830,7 @@
         <li><b>Faktury:</b> kolejka FV gotowych do wysyłki (dla pobrania dopiero po odebraniu i bez zwrotu). Kopiowanie dla księgowości i usuwanie wysłanych.</li>
         <li><b>COD:</b> pobrania z FV. Oznaczenie <b>📦 Nieodebrane</b> przywraca towar na magazyn, tworzy rozliczony zwrot i opcjonalnie dopisuje koszt powrotu paczki.</li>
         <li><b>Suma:</b> pełne podsumowanie, kanały, koszty OLX (z podziałem na ogłoszenia i odświeżenia) oraz karta opłacalności OLX z filtrem po produkcie i progiem opłacalności.</li>
-        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — dla wysyłki zwykłej gotówka jest zablokowana, dla dropshippingu zawsze przedpłata — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
+        <li><b>Zamówienia:</b> odbiór osobisty, wysyłka i dropshipping (z wyborem produktu z magazynu jak w Sprzedaży, kanałem sprzedaży i kafelkami OLX/FB, metodą płatności — dla wysyłki zwykłej gotówka jest zablokowana, dla dropshippingu zawsze przedpłata — opcjonalnym NIP, walidacją kodu <code>00-000</code> oraz nr listu/przewoźnika).</li>
         <li><b>Sprawy:</b> lista bieżących tematów i priorytetów (Pilny / Normalny).</li>
       </ul>
     </div>
@@ -1225,7 +1233,7 @@ function redo() {
   undoStack.push(JSON.stringify(state));
   setStack(UNDO_KEY, undoStack);
   state = migrateState(JSON.parse(redoStack.pop()));
-  setStack(UNDO_KEY, undoStack);
+  setStack(REDO_KEY, redoStack);
   saveState(); renderAll();
 }
 
@@ -1287,6 +1295,30 @@ function syncOrderChannelChips() {
   document.querySelectorAll('#orderChannelChips .channel-chip').forEach(btn => {
     btn.classList.toggle('active', (btn.dataset.channel || '').toUpperCase() === cur);
   });
+}
+
+function onOrderStockFilterInput(val) {
+  const q = (val || '').trim().toLowerCase(), sel = document.getElementById('orderStockSelect');
+  const match = state.stock.find(s => s.name.trim().toLowerCase() === q || (s.sku && s.sku.trim().toLowerCase() === q));
+  if (match && sel) {
+    sel.value = match.id;
+    document.getElementById('orderProduct').value = match.name;
+  }
+  syncOrderStockSelector();
+}
+function syncOrderStockSelector() {
+  const sel = document.getElementById('orderStockSelect'), dl = document.getElementById('orderStockDatalist');
+  if (!sel) return;
+  const filterQ = (document.getElementById('orderStockFilter')?.value || '').trim().toLowerCase();
+  const prevStockId = sel.value;
+  const filteredStock = filterQ ? state.stock.filter(s => `${s.name} ${s.sku || ''}`.toLowerCase().includes(filterQ)) : state.stock;
+  if (dl) dl.innerHTML = state.stock.map(s => `<option value="${esc(s.name)}">${getStockQty(s)} szt.</option>`).join('');
+  sel.innerHTML = `<option value="">— wpisz ręcznie poniżej —</option>` + filteredStock.map(s => `<option value="${s.id}">${esc(s.name)} (${getStockQty(s)} szt.)</option>`).join('');
+  if (prevStockId && state.stock.some(s => s.id === prevStockId)) sel.value = prevStockId;
+}
+function onSelectOrderStock(stockId) {
+  const item = state.stock.find(s => s.id === stockId);
+  if (item) document.getElementById('orderProduct').value = item.name;
 }
 
 function resolveStockPurchaseDate(item, lotVal) {
@@ -2073,7 +2105,7 @@ function addNote() {
     if (!/^\d{2}-\d{3}$/.test(payload.zip)) return showMsg('Podaj kod pocztowy w formacie 00-000.');
   }
   pushUndo(); state.notes.unshift(payload);
-  ['orderProduct','orderChannel','orderContact','orderPickupWhen','orderPickupNip','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShippingNip','orderShipDate','orderTracking','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['orderStockFilter','orderStockSelect','orderProduct','orderChannel','orderContact','orderPickupWhen','orderPickupNip','orderFullName','orderStreet','orderApt','orderZip','orderCity','orderPhone','orderPrice','orderEmail','orderShippingNip','orderShipDate','orderTracking','noteInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   syncOrderChannelChips();
   onOrderTypeChange();
   saveState(); renderAll();
@@ -2392,6 +2424,7 @@ function renderAll() {
   const ym = state.ui.month, dateScoped = hasActiveDateFilter();
   ['dashboard','sales','pz','returns','costs','invoices','cod','summary','notes','issues'].forEach(renderFilterBar);
   syncSaleSelectors();
+  syncOrderStockSelector();
   syncCostProductSelectors();
 
   const fvQueue = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent && (!dateScoped || matchDateFilter(s.date)));

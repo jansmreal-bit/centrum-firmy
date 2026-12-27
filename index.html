@@ -195,7 +195,7 @@
   .modal-backdrop.open { display: flex; }
   .modal {
     background: var(--card); border: 1px solid var(--border);
-    border-radius: 16px; padding: 18px; width: 100%; max-width: 520px;
+    border-radius: 16px; padding: 18px; width: 100%; max-width: 560px;
     max-height: 90vh; overflow-y: auto;
   }
   .modal h3 { margin-top: 0; color: var(--text); font-size: 1.05rem; }
@@ -254,6 +254,14 @@
   }
   .close-box .lbl { color: var(--muted); font-size: 0.68rem; text-transform: uppercase; }
   .close-box .num { font-size: 1.1rem; font-weight: 800; margin-top: 2px; }
+  .check-list {
+    margin-top: 10px; padding: 9px 11px; border-radius: 10px;
+    background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.35);
+    font-size: 0.78rem; color: #fde68a;
+  }
+  .check-list.ok {
+    background: rgba(34,197,94,0.1); border-color: rgba(34,197,94,0.35); color: #86efac;
+  }
 
   body.auth-locked header,
   body.auth-locked main,
@@ -491,9 +499,16 @@
   <section id="tab-returns" class="tab-panel">
     <h2>↩️ Zwroty (Dostawca &amp; Klient)</h2>
     <div class="filter-bar" id="filter-returns"></div>
-    <label class="check" style="margin:-4px 0 10px 4px">
-      <input type="checkbox" id="retShowCross" checked onchange="renderReturns()"> Pokaż otwarte/zaległe z innych mies.
-    </label>
+    <div class="local-search-bar" style="justify-content:space-between;">
+      <div class="pill-group" id="retStatusPills">
+        <button class="active" data-rstatus="all" onclick="setReturnFilter(this.dataset.rstatus)">Wszystkie</button>
+        <button data-rstatus="otwarte" onclick="setReturnFilter(this.dataset.rstatus)">Otwarte</button>
+        <button data-rstatus="zamkniete" onclick="setReturnFilter(this.dataset.rstatus)">Rozliczone</button>
+      </div>
+      <label class="check" style="margin:0;">
+        <input type="checkbox" id="retShowCross" checked onchange="renderReturns()"> Pokaż otwarte/zaległe z innych mies.
+      </label>
+    </div>
 
     <div class="card">
       <h3>Zwrot klienta (rozliczenie kasowe)</h3>
@@ -560,6 +575,14 @@
   <section id="tab-costs" class="tab-panel">
     <h2>💸 Koszty stałe / operacyjne / OLX promo</h2>
     <div class="filter-bar" id="filter-costs"></div>
+    <div class="local-search-bar">
+      <div class="pill-group" id="costKindPills">
+        <button class="active" data-ckind="all" onclick="setCostFilter(this.dataset.ckind)">Wszystkie</button>
+        <button data-ckind="fixed" onclick="setCostFilter(this.dataset.ckind)">Stały</button>
+        <button data-ckind="olx_ads" onclick="setCostFilter(this.dataset.ckind)">OLX ogłoszenia</button>
+        <button data-ckind="olx_promo" onclick="setCostFilter(this.dataset.ckind)">OLX odświeżenia</button>
+      </div>
+    </div>
 
     <div class="card">
       <div class="grid-2">
@@ -740,7 +763,7 @@
       <h3>2. Eksport CSV i zamknięcie miesiąca</h3>
       <p style="font-size:0.86rem; color:var(--muted);">
         Przycisk <b>CSV</b> pozwala pobrać raport jako bazę zdarzeń (1 plik) lub pakiet 4 plików CSV dla miesiąca, zakresu <b>Od–Do</b>, konkretnego dnia lub wszystkich danych.
-        Przed zamknięciem miesiąca pobierany jest CSV i JSON, a zamknięte pozycje z miesiąca są usuwane z listy.
+        Przed zamknięciem miesiąca pobierany jest CSV i JSON, zapisywany jest wpis w historii zamknięć, a zamknięte pozycje z miesiąca są usuwane z listy.
       </p>
       <button class="btn btn-danger btn-sm" style="margin-top:10px" onclick="resetAllData()">Wyczyść wszystkie dane (Reset)</button>
     </div>
@@ -860,6 +883,7 @@
 const STORAGE_KEY = 'flipmanager_v3_data';
 const UNDO_KEY = 'flipmanager_v3_undo';
 const REDO_KEY = 'flipmanager_v3_redo';
+const SCHEMA_VERSION = 2;
 
 const AUTO_COST_CATS = new Set([
   'OLX — pakiet ogłoszeń',
@@ -979,13 +1003,49 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;'
 
 function defaultState() {
   return {
+    schemaVersion: SCHEMA_VERSION,
     sales: [], pz: [], stock: [], returns: [], allegroReturns: [], costs: [], notes: [], issues: [],
+    closedMonths: [],
     ui: {
       month: currentMonthISO(), dateFrom: '', dateTo: '', dateExact: '',
       orderStatusFilter: 'all', orderShipFilter: 'all', stockOnlyStale14d: false,
+      costKindFilter: 'all', retStatusFilter: 'all',
       modes: { sales: 'month', pz: 'month', returns: 'month', costs: 'month', invoices: 'month', cod: 'all', notes: 'all', issues: 'all' }
     }
   };
+}
+function migrateState(raw) {
+  const def = defaultState();
+  const merged = {
+    ...def,
+    ...(raw || {}),
+    ui: {
+      ...def.ui,
+      ...(raw?.ui || {}),
+      modes: { ...def.ui.modes, ...(raw?.ui?.modes || {}) }
+    }
+  };
+  merged.sales = Array.isArray(merged.sales) ? merged.sales : [];
+  merged.pz = Array.isArray(merged.pz) ? merged.pz : [];
+  merged.stock = Array.isArray(merged.stock) ? merged.stock : [];
+  merged.returns = Array.isArray(merged.returns) ? merged.returns : [];
+  merged.allegroReturns = Array.isArray(merged.allegroReturns) ? merged.allegroReturns : [];
+  merged.costs = Array.isArray(merged.costs) ? merged.costs : [];
+  merged.notes = Array.isArray(merged.notes) ? merged.notes : [];
+  merged.issues = Array.isArray(merged.issues) ? merged.issues : [];
+  merged.closedMonths = Array.isArray(merged.closedMonths) ? merged.closedMonths : [];
+
+  merged.costs.forEach(c => {
+    if (!c.kind) c.kind = isOlxPromoCost(c) ? 'olx_promo' : 'fixed';
+    if (c.product === undefined) c.product = '';
+  });
+  merged.notes.forEach(n => {
+    if (n.apt === undefined) n.apt = '';
+  });
+  merged.schemaVersion = SCHEMA_VERSION;
+  normalizeStockLots(merged.stock);
+  ensureSaleCodes(merged.sales);
+  return merged;
 }
 function normalizeStockLots(stockList) {
   (stockList || []).forEach(item => {
@@ -1009,10 +1069,7 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
-    const parsed = JSON.parse(raw), def = defaultState();
-    const merged = { ...def, ...parsed, ui: { ...def.ui, ...(parsed.ui || {}), modes: { ...def.ui.modes, ...(parsed.ui?.modes || {}) } } };
-    normalizeStockLots(merged.stock); ensureSaleCodes(merged.sales);
-    return merged;
+    return migrateState(JSON.parse(raw));
   } catch { return defaultState(); }
 }
 function getStack(key) {
@@ -1037,6 +1094,7 @@ function pushUndo(clearRedo = true) {
   syncHistoryButtons();
 }
 function saveState() {
+  state.schemaVersion = SCHEMA_VERSION;
   ensureSaleCodes(state.sales);
   state._updatedAt = Date.now();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1049,9 +1107,8 @@ function undo() {
   const redoStack = getStack(REDO_KEY);
   redoStack.push(JSON.stringify(state));
   setStack(REDO_KEY, redoStack);
-  state = JSON.parse(stack.pop());
+  state = migrateState(JSON.parse(stack.pop()));
   setStack(UNDO_KEY, stack);
-  normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
   saveState(); renderAll();
 }
 function redo() {
@@ -1060,9 +1117,8 @@ function redo() {
   const undoStack = getStack(UNDO_KEY);
   undoStack.push(JSON.stringify(state));
   setStack(UNDO_KEY, undoStack);
-  state = JSON.parse(redoStack.pop());
+  state = migrateState(JSON.parse(redoStack.pop()));
   setStack(REDO_KEY, redoStack);
-  normalizeStockLots(state.stock); ensureSaleCodes(state.sales);
   saveState(); renderAll();
 }
 
@@ -1100,6 +1156,8 @@ function setOrderFilter(kind, val) {
   if (kind === 'ship') state.ui.orderShipFilter = val;
   saveState(); renderAll();
 }
+function setCostFilter(kind) { state.ui.costKindFilter = kind || 'all'; saveState(); renderAll(); }
+function setReturnFilter(status) { state.ui.retStatusFilter = status || 'all'; saveState(); renderAll(); }
 
 function syncClearButtons() {
   const sq = document.getElementById('salesSearchQuery')?.value || '';
@@ -1764,9 +1822,10 @@ function deleteIssue(id) { pushUndo(); state.issues = state.issues.filter(x => x
 
 function getReturnAccountingDate(r) { return r.status === 'zamkniete' ? (r.settledDate || r.date || '') : (r.date || ''); }
 
-/* ---------- CLOSE MONTH ---------- */
+/* ---------- CLOSE MONTH + CONSISTENCY CHECKS ---------- */
 function buildCloseMonthPreview(ym) {
-  const salesToRemove = state.sales.filter(s => (s.date || '').slice(0,7) === ym && !(isInvoiceReadyForQueue(s) && !s.fvSent) && !(s.payment === 'pobranie' && s.reqFv && !s.codDone));
+  const monthSales = state.sales.filter(s => (s.date || '').slice(0,7) === ym);
+  const salesToRemove = monthSales.filter(s => !(isInvoiceReadyForQueue(s) && !s.fvSent) && !(s.payment === 'pobranie' && s.reqFv && !s.codDone));
   const pzToRemove = state.pz.filter(p => (p.date || '').slice(0,7) === ym && p.status !== 'otwarte');
   const retToRemove = state.returns.filter(r => getReturnAccountingDate(r).slice(0,7) === ym && r.status !== 'otwarte');
   const costsToRemove = state.costs.filter(c => (c.date || '').slice(0,7) === ym);
@@ -1774,7 +1833,21 @@ function buildCloseMonthPreview(ym) {
   const openCodFv = state.sales.filter(s => s.payment === 'pobranie' && s.reqFv && !s.codDone && !s.codReturned).length;
   const openFv = state.sales.filter(s => isInvoiceReadyForQueue(s) && !s.fvSent).length;
   const openReturns = state.returns.filter(r => r.status === 'otwarte').length + state.allegroReturns.filter(r => r.status === 'otwarte').length;
+  const openReturnsNoRestock = state.returns.filter(r => r.status === 'otwarte' && !r.restock).length;
   const openPz = state.pz.filter(p => p.status === 'otwarte').length;
+
+  // Kontrola spójności: suma sprzedaży miesiąca vs suma raportów dobowych
+  const totalSalesGross = monthSales.reduce((a, s) => a + (Number(s.price) || 0), 0);
+  const uniqueDays = [...new Set(monthSales.map(s => String(s.date || '').slice(0, 10)).filter(Boolean))];
+  const sumDailyReports = uniqueDays.reduce((a, d) => a + getDailyRevenueSummary(d).total, 0);
+  const dailyDiff = Math.abs(totalSalesGross - sumDailyReports);
+
+  const warnings = [];
+  if (openCodFv > 0) warnings.push(`Nieodebrane / oczekujące COD+FV: ${openCodFv}`);
+  if (openFv > 0) warnings.push(`Niewysłane faktury FV: ${openFv}`);
+  if (openReturnsNoRestock > 0) warnings.push(`Otwarte zwroty bez powrotu na magazyn: ${openReturnsNoRestock}`);
+  if (openPz > 0) warnings.push(`Otwarte PZ do przyjęcia: ${openPz}`);
+  if (dailyDiff > 0.01) warnings.push(`Rozbieżność suma sprzedaży vs raporty dobowe: ${fmt(dailyDiff)}`);
 
   return {
     salesIds: new Set(salesToRemove.map(s => s.id)),
@@ -1782,7 +1855,7 @@ function buildCloseMonthPreview(ym) {
     retIds: new Set(retToRemove.map(r => r.id)),
     costsIds: new Set(costsToRemove.map(c => c.id)),
     salesCount: salesToRemove.length, pzCount: pzToRemove.length, retCount: retToRemove.length, costsCount: costsToRemove.length,
-    openCodFv, openFv, openReturns, openPz, stockSku: state.stock.length
+    openCodFv, openFv, openReturns, openPz, stockSku: state.stock.length, warnings, totalSalesGross
   };
 }
 
@@ -1790,6 +1863,14 @@ function openCloseMonthModal() {
   const ym = state.ui.month || currentMonthISO();
   closeMonthTarget = ym;
   const p = buildCloseMonthPreview(ym);
+  const warnHtml = p.warnings.length
+    ? `<div class="check-list"><b>⚠️ Kontrola spójności przed zamknięciem:</b><br>• ${p.warnings.join('<br>• ')}</div>`
+    : `<div class="check-list ok">✅ Brak ostrzeżeń — miesiąc wygląda na spójny i gotowy do zamknięcia.</div>`;
+  const hist = (state.closedMonths || []).slice(0, 5);
+  const histHtml = hist.length
+    ? `<div style="margin-top:10px; font-size:0.76rem; color:var(--muted);"><b>Historia ostatnich zamknięć:</b><br>${hist.map(h => `• ${esc(h.month)} (${esc(h.closedAt)}) — usunięto: ${h.salesCount} sprz., ${h.pzCount} PZ, ${h.retCount} zwr., ${h.costsCount} kosz.`).join('<br>')}</div>`
+    : '';
+
   document.getElementById('closeMonthTitle').textContent = `Zamknięcie miesiąca ${ym}`;
   document.getElementById('closeMonthBody').innerHTML = `
     <div>Po pobraniu CSV i JSON zostaną usunięte zamknięte pozycje z <b>${ym}</b>: <b>${p.salesCount}</b> sprzedaży, <b>${p.pzCount}</b> PZ, <b>${p.retCount}</b> zwrotów, <b>${p.costsCount}</b> kosztów.</div>
@@ -1798,7 +1879,9 @@ function openCloseMonthModal() {
       <div class="close-box"><div class="lbl">Zostanie: FV do wysłania</div><div class="num ${p.openFv?'warn':'pos'}">${p.openFv}</div></div>
       <div class="close-box"><div class="lbl">Zostanie: otwarte zwroty</div><div class="num ${p.openReturns?'warn':'pos'}">${p.openReturns}</div></div>
       <div class="close-box"><div class="lbl">Zostanie: otwarte PZ / SKU</div><div class="num">${p.openPz} / ${p.stockSku}</div></div>
-    </div>`;
+    </div>
+    ${warnHtml}
+    ${histHtml}`;
   document.getElementById('closeMonthModal').classList.add('open');
 }
 function closeCloseMonthModal() { document.getElementById('closeMonthModal').classList.remove('open'); }
@@ -1810,13 +1893,25 @@ function confirmCloseMonth() {
   downloadFile(buildLedgerCSV(filter), `baza-zdarzen-${ym}.csv`, 'text/csv;charset=utf-8;');
   setTimeout(() => downloadFile(JSON.stringify(state, null, 2), `centrum-dowodzenia-firmy-backup-${ym}-${todayISO()}.json`, 'application/json'), 250);
 
+  state.closedMonths = Array.isArray(state.closedMonths) ? state.closedMonths : [];
+  state.closedMonths.unshift({
+    month: ym,
+    closedAt: todayISO(),
+    salesCount: p.salesCount,
+    pzCount: p.pzCount,
+    retCount: p.retCount,
+    costsCount: p.costsCount,
+    grossRev: p.totalSalesGross
+  });
+  state.closedMonths = state.closedMonths.slice(0, 24);
+
   state.sales = state.sales.filter(s => !p.salesIds.has(s.id));
   state.pz = state.pz.filter(item => !p.pzIds.has(item.id));
   state.returns = state.returns.filter(r => !p.retIds.has(r.id));
   state.costs = state.costs.filter(c => !p.costsIds.has(c.id));
 
   closeCloseMonthModal(); saveState(); renderAll();
-  showMsg(`Miesiąc ${ym} zamknięty. Pobrano CSV i JSON oraz usunięto zamknięte pozycje.`);
+  showMsg(`Miesiąc ${ym} zamknięty.\n• Zainicjowano pobieranie plików: baza-zdarzen-${ym}.csv oraz backup JSON.\n• Dopisano wpis w historii zamknięć.`);
 }
 
 /* ---------- UNIFIED FILTER BARS ---------- */
@@ -1885,7 +1980,9 @@ function calcMetricsForFilter(filter) {
   const allegroCostCredit = allegroRet.reduce((a, r) => a + (Number(r.amount) || 0), 0);
   const netRev = grossRev - retOut;
   const cogs = sales.reduce((a, s) => a + (Number(s.cogs) || 0), 0);
-  const olxPromoCosts = costs.filter(isOlxPromoCost).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const olxAdsCosts = costs.filter(c => c.kind === 'olx_ads').reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const olxPromoOnlyCosts = costs.filter(c => c.kind !== 'olx_ads' && isOlxPromoCost(c)).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+  const olxPromoCosts = olxAdsCosts + olxPromoOnlyCosts;
   const fixedCosts = costs.filter(c => !isOlxPromoCost(c)).reduce((a, c) => a + (Number(c.amount) || 0), 0);
   const allCostsSum = fixedCosts + olxPromoCosts;
   const pzTotal = pz.reduce((a, p) => a + (Number(p.total) || 0), 0);
@@ -1912,7 +2009,7 @@ function calcMetricsForFilter(filter) {
   const marginAnal = netRevAnal > 0 ? (netProfitAnal / netRevAnal) * 100 : 0;
 
   return {
-    grossRev, retOut, netRev, allegroCostCredit, cogs, fixedCosts, olxPromoCosts, allCostsSum, pzTotal, totalCosts, netProfit, margin, cashflow,
+    grossRev, retOut, netRev, allegroCostCredit, cogs, fixedCosts, olxAdsCosts, olxPromoOnlyCosts, olxPromoCosts, allCostsSum, pzTotal, totalCosts, netProfit, margin, cashflow,
     orders: sales.length, units: sales.reduce((a, s) => a + (Number(s.qty) || 0), 0),
     returnRate: grossRev > 0 ? (retOut / grossRev) * 100 : 0,
     shippingTotal, olxFeeTotal, deductionsTotal, netRevAnal, totalCostsAnal, netProfitAnal, marginAnal, channels
@@ -2056,7 +2153,7 @@ function renderAll() {
   document.getElementById('sumChannels').innerHTML = renderChannelsHTML(k.channels);
   document.getElementById('sumDetails').innerHTML = `
     <div class="kpi-box"><div class="kpi-label">Koszty stałe</div><div class="kpi-val">${fmt(k.fixedCosts)}</div></div>
-    <div class="kpi-box"><div class="kpi-label">Ogłoszenia / Promo OLX</div><div class="kpi-val warn">${fmt(k.olxPromoCosts)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Ogłoszenia / Promo OLX</div><div class="kpi-val warn">${fmt(k.olxPromoCosts)}</div><div class="kpi-sub">Ogł.: ${fmt(k.olxAdsCosts)} • Odśw.: ${fmt(k.olxPromoOnlyCosts)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Zakupy PZ</div><div class="kpi-val warn">${fmt(k.pzTotal)}</div></div>
     <div class="kpi-box"><div class="kpi-label">COGS (FIFO)</div><div class="kpi-val">${fmt(k.cogs)}</div></div>
     <div class="kpi-box"><div class="kpi-label">Kapitał FIFO</div><div class="kpi-val info">${fmt(stockCapital)}</div></div>`;
@@ -2094,12 +2191,18 @@ function renderAll() {
   });
   document.getElementById('pzList').innerHTML = pzFiltered.length ? pzFiltered.map(p => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(p.product)} (${p.qty} szt.) <span class="badge ${p.status==='otwarte'?'badge-amber':'badge-green'}">${p.status==='otwarte'?'Otwarte':'Zamknięte'}</span></div><div class="item-meta">${p.date} • ${esc(p.supplier||'—')} • ${fmt(p.unitCost)}/szt.</div></div><div class="item-right"><div style="font-weight:800">${fmt(p.total)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditPZ('${p.id}')">✏️</button>${p.status==='otwarte'&&!p.stockAdded?`<button class="btn btn-green btn-sm" onclick="receivePZ('${p.id}')">✅ Przyjmij</button>`:`<button class="btn btn-ghost btn-sm" onclick="togglePZStatus('${p.id}')">${p.status==='otwarte'?'Zamknij':'Cofnij'}</button>`}<button class="btn btn-danger btn-sm" onclick="deletePZ('${p.id}')">Usuń</button></div></div></div>`).join('') : '<div class="empty">Brak PZ.</div>';
 
-  // MAGAZYN
+  // MAGAZYN + SUMA KONTROLNA
   document.getElementById('stockCapitalBadge').textContent = `Kapitał FIFO: ${fmt(stockCapital)}`;
   const stQuery = (document.getElementById('stockSearchQuery')?.value || '').trim().toLowerCase(), onlyStale = !!state.ui.stockOnlyStale14d;
   const staleItems = state.stock.filter(s => getStockAgingInfo(s).isStale14);
+  const zeroOrNegItems = state.stock.filter(s => getStockQty(s) <= 0);
+  const receivedPzSum = state.pz.filter(p => p.stockAdded).reduce((a, p) => a + (Number(p.total) || 0), 0);
   document.getElementById('stockStaleFilterBtn')?.classList.toggle('btn-warn', onlyStale);
-  document.getElementById('stockAgingStrip').innerHTML = `<div class="kpi-box clickable" onclick="toggleStockStaleFilter()"><div class="kpi-label">Bez sprzedaży &gt;14 dni</div><div class="kpi-val ${staleItems.length?'warn':'pos'}">${staleItems.length}</div></div><div class="kpi-box"><div class="kpi-label">Kapitał w zalegających</div><div class="kpi-val">${fmt(staleItems.reduce((a,s)=>a+getStockValue(s),0))}</div></div>`;
+  document.getElementById('stockAgingStrip').innerHTML = `
+    <div class="kpi-box clickable" onclick="toggleStockStaleFilter()"><div class="kpi-label">Bez sprzedaży &gt;14 dni</div><div class="kpi-val ${staleItems.length?'warn':'pos'}">${staleItems.length}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Zerowe / ujemne</div><div class="kpi-val ${zeroOrNegItems.length?'neg':'pos'}">${zeroOrNegItems.length}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Kapitał FIFO vs przyjęte PZ</div><div class="kpi-val info">${fmt(stockCapital)}</div><div class="kpi-sub">przyjęte PZ: ${fmt(receivedPzSum)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Kapitał w zalegających</div><div class="kpi-val">${fmt(staleItems.reduce((a,s)=>a+getStockValue(s),0))}</div></div>`;
   const stockFiltered = state.stock.filter(s => (!stQuery || `${s.name} ${s.sku}`.toLowerCase().includes(stQuery)) && (!onlyStale || getStockAgingInfo(s).isStale14));
   document.getElementById('stockList').innerHTML = stockFiltered.length ? stockFiltered.map(s => {
     const qty = getStockQty(s), val = getStockValue(s), low = Number(s.low ?? 1), age = getStockAgingInfo(s);
@@ -2108,8 +2211,17 @@ function renderAll() {
 
   renderReturns();
 
+  // KOSZTY + FILTR TYPU
   const cMode = state.ui.modes.costs;
-  const costsFiltered = state.costs.filter(c => dateScoped ? matchDateFilter(c.date) : (cMode === 'month' ? c.date.slice(0,7) === ym : true));
+  const cKindFilter = state.ui.costKindFilter || 'all';
+  document.querySelectorAll('#costKindPills button').forEach(b => b.classList.toggle('active', b.dataset.ckind === cKindFilter));
+  const costsFiltered = state.costs.filter(c => {
+    const inDate = dateScoped ? matchDateFilter(c.date) : (cMode === 'month' ? c.date.slice(0,7) === ym : true);
+    if (!inDate) return false;
+    if (cKindFilter === 'all') return true;
+    const kType = c.kind || (isOlxPromoCost(c) ? 'olx_promo' : 'fixed');
+    return kType === cKindFilter;
+  });
   document.getElementById('costsList').innerHTML = costsFiltered.length ? costsFiltered.map(c => {
     const isPromo = isOlxPromoCost(c);
     return `<div class="item-row"><div class="item-main"><div class="item-title">${esc(c.cat)} <span class="badge ${isPromo?'badge-amber':'badge-blue'}">${esc(getCostKindLabel(c))}</span>${c.product?` <span class="badge">${esc(c.product)}</span>`:''}</div><div class="item-meta">${c.date}${c.desc?` • ${esc(c.desc)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(c.amount)}</div><div style="display:flex;gap:5px;"><button class="btn btn-ghost btn-sm" onclick="openEditCost('${c.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteCost('${c.id}')">Usuń</button></div></div></div>`;
@@ -2136,6 +2248,9 @@ function renderAll() {
 
 function renderReturns() {
   const ym = state.ui.month, rMode = state.ui.modes.returns, dateScoped = hasActiveDateFilter(), showCross = document.getElementById('retShowCross').checked;
+  const retStatusFilter = state.ui.retStatusFilter || 'all';
+  document.querySelectorAll('#retStatusPills button').forEach(b => b.classList.toggle('active', b.dataset.rstatus === retStatusFilter));
+
   const sel = document.getElementById('rSaleLink'), prevVal = sel.value;
   sel.innerHTML = `<option value="">— brak powiązania —</option>` + state.sales.filter(s => !getSaleReturnSummary(s).isFull).slice(0, 120).map(s => `<option value="${s.id}">#${esc(s.saleCode||s.id)} • ${s.date} • ${esc(s.product)} • ${fmt(s.price)}</option>`).join('');
   sel.value = prevVal;
@@ -2144,6 +2259,7 @@ function renderReturns() {
   raStockSel.value = prevRa;
 
   const list = state.returns.filter(r => {
+    if (retStatusFilter !== 'all' && r.status !== retStatusFilter) return false;
     const acc = getReturnAccountingDate(r);
     if (dateScoped) return matchDateFilter(r.date) || matchDateFilter(acc);
     if (rMode === 'month') return r.date.slice(0,7)===ym || acc.slice(0,7)===ym || (showCross && r.status==='otwarte');
@@ -2151,7 +2267,7 @@ function renderReturns() {
   });
   document.getElementById('clientReturnsList').innerHTML = list.length ? list.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.product)} (${r.qty} szt.) <span class="badge ${r.status==='otwarte'?'badge-amber':'badge-blue'}">${r.status==='otwarte'?'Otwarty':'Rozliczony'}</span></div><div class="item-meta">${r.date}${r.settledDate?` • Rozl.: ${r.settledDate}`:''}${r.reason?` • ${esc(r.reason)}`:''}</div></div><div class="item-right"><div class="neg" style="font-weight:800">-${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.restock?`<button class="btn btn-green btn-sm" onclick="restockClientReturn('${r.id}')">📦 Wrócił</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleClientReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="toggleReturnStatus('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteClientReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów klientów.</div>';
 
-  const allegroFiltered = state.allegroReturns.filter(r => matchDateFilter(r.date) || matchDateFilter(getReturnAccountingDate(r)));
+  const allegroFiltered = state.allegroReturns.filter(r => (retStatusFilter === 'all' || r.status === retStatusFilter) && (matchDateFilter(r.date) || matchDateFilter(getReturnAccountingDate(r))));
   document.getElementById('allegroReturnsList').innerHTML = allegroFiltered.length ? allegroFiltered.map(r => `<div class="item-row"><div class="item-main"><div class="item-title">${esc(r.desc)} (${r.qty||1} szt.)</div><div class="item-meta">${r.date}</div></div><div class="item-right"><div class="pos" style="font-weight:800">+${fmt(r.amount)}</div><div style="display:flex;gap:5px;">${!r.stockDeducted?`<button class="btn btn-green btn-sm" onclick="deductAllegroReturnStock('${r.id}')">📦 Zdejmij</button>`:(r.status==='otwarte'?`<button class="btn btn-warn btn-sm" onclick="settleAllegroReturn('${r.id}')">💸 Rozlicz</button>`:`<button class="btn btn-ghost btn-sm" onclick="reopenAllegroReturn('${r.id}')">Otwórz</button>`) }<button class="btn btn-danger btn-sm" onclick="deleteAllegroReturn('${r.id}')">×</button></div></div></div>`).join('') : '<div class="empty">Brak zwrotów do dostawcy.</div>';
 }
 
@@ -2277,7 +2393,9 @@ function buildTablesCSVBundle(filter) {
       [
         ['przychod_netto', csvNum(k.netRev), csvNum(k.netRevAnal), 'brutto-zwroty vs po potraceniach'],
         ['koszty_razem', csvNum(k.totalCosts), csvNum(k.totalCostsAnal), 'PZ+stale+OLX-zw.dost vs COGS+stale+OLX'],
-        ['promo_olx', csvNum(k.olxPromoCosts), csvNum(k.olxPromoCosts), 'ogloszenia i promocje OLX'],
+        ['olx_ogloszenia_ads', csvNum(k.olxAdsCosts), csvNum(k.olxAdsCosts), 'zakup ogloszen / pakiety OLX'],
+        ['olx_promowanie_odswiezenia', csvNum(k.olxPromoOnlyCosts), csvNum(k.olxPromoOnlyCosts), 'promowanie / odswiezenia OLX'],
+        ['promo_olx', csvNum(k.olxPromoCosts), csvNum(k.olxPromoCosts), 'suma ogloszen i promocji OLX'],
         ['zysk_netto', csvNum(k.netProfit), csvNum(k.netProfitAnal), ''],
         ['marza_pct', csvPct(k.margin), csvPct(k.marginAnal), ''],
         ['cashflow', csvNum(k.cashflow), '', '']
@@ -2364,9 +2482,8 @@ function importJSON(event) {
   const reader = new FileReader();
   reader.onload = e => {
     try {
-      const parsed = JSON.parse(e.target.result), def = defaultState();
-      pushUndo(); state = { ...def, ...parsed, ui: { ...def.ui, ...(parsed.ui || {}) } };
-      normalizeStockLots(state.stock); ensureSaleCodes(state.sales); saveState(); renderAll(); showMsg('Dane zaimportowane.');
+      const parsed = JSON.parse(e.target.result);
+      pushUndo(); state = migrateState(parsed); saveState(); renderAll(); showMsg('Dane zaimportowane.');
     } catch { showMsg('Nieprawidłowy plik JSON.'); }
   };
   reader.readAsText(file); event.target.value = '';
@@ -2537,15 +2654,8 @@ async function syncCloudNow(silent = false, retried = false) {
     const remoteUpdated = remote?.updated_at ? Date.parse(remote.updated_at) : 0;
 
     if (remote && remoteUpdated > localUpdated) {
-      const def = defaultState();
-      state = {
-        ...def,
-        ...remote.payload,
-        ui: { ...def.ui, ...(remote.payload?.ui || {}), modes: { ...def.ui.modes, ...(remote.payload?.ui?.modes || {}) } },
-        _updatedAt: remoteUpdated
-      };
-      normalizeStockLots(state.stock);
-      ensureSaleCodes(state.sales);
+      state = migrateState(remote.payload);
+      state._updatedAt = remoteUpdated;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
     } else {
